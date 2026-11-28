@@ -13,13 +13,17 @@ type Account = {
 
 const HISTORY_DAYS = 120;
 
+// Токены в пределах одного запуска: у трейдера с несколькими счетами читаем один раз
+let tokenCache: Map<string, any> | null = null;
 async function validToken(sb: SupabaseClient, userId: string, force = false): Promise<string> {
-  const { data: t, error } = await sb.from("ctrader_tokens").select("*").eq("user_id", userId).single();
+  let t = !force ? tokenCache?.get(userId) : null, error: any = null;
+  if (!t) { ({ data: t, error } = await sb.from("ctrader_tokens").select("*").eq("user_id", userId).single()); if (t) tokenCache?.set(userId, t); }
   if (error || !t) throw new Error("Нет токена cTrader: трейдеру нужно заново подключить счёт");
   if (!force && new Date(t.expires_at).getTime() - Date.now() > 3 * 24 * 3600 * 1000) return t.access_token;
   let n;
   try { n = await refreshToken(t.refresh_token); }
   catch { throw new Error("Доступ cTrader устарел: трейдеру нужно нажать «Обновить доступ cTrader» и отметить этот счёт"); }
+  tokenCache?.delete(userId);
   await sb.from("ctrader_tokens").update({
     access_token: n.accessToken, refresh_token: n.refreshToken,
     expires_at: new Date(Date.now() + n.expiresIn * 1000).toISOString(), updated_at: new Date().toISOString(),
@@ -53,16 +57,22 @@ export async function openAccount(sb: SupabaseClient, acc: Pick<Account, "user_i
 /** Тянет новые сделки одного счёта из cTrader. */
 /** full = false: лёгкий режим крона. Если со времени прошлого запуска ничего не изменилось
  *  (нет новых сделок, открытых позиций, смены баланса, прав и дня) — свечи, ордера и пересчёт пропускаются. */
-async function pullDeals(sb: SupabaseClient, acc: Account, full = true, tz = "UTC"): Promise<{ initial: number | null; changed: boolean }> {
+type SyncState = { last_ts: string | null; missing: number; last_day: string | null; recent: (number | string)[] | null };
+async function pullDeals(sb: SupabaseClient, acc: Account, full = true, tz = "UTC", st?: SyncState, touch?: (id: number) => void): Promise<{ initial: number | null; changed: boolean }> {
   const c = await openAccount(sb, acc);
   try {
     const trader = await c.trader(acc.ctid_trader_account_id);
     const md = trader.moneyDigits ?? 2;
     const balance = Number(trader.balance) / Math.pow(10, md);
 
-    const { data: last } = await sb.from("deals").select("exec_ts").eq("account_id", acc.id).order("exec_ts", { ascending: false }).limit(1);
-    // Старые сделки без лота/символа перезагружаем целиком (один раз после обновления)
-    const { count: missing } = await sb.from("deals").select("deal_id", { count: "exact", head: true }).eq("account_id", acc.id).or("lots.is.null,and(is_close.eq.true,conv.is.null),and(is_close.eq.false,net_profit.neq.0)");
+    // Состояние счёта: из общего запроса sync_state (миграция 016) или отдельными запросами
+    let last: { exec_ts: string }[] | null, missing: number | null;
+    if (st) { last = st.last_ts ? [{ exec_ts: st.last_ts }] : []; missing = Number(st.missing) || 0; }
+    else {
+      ({ data: last } = await sb.from("deals").select("exec_ts").eq("account_id", acc.id).order("exec_ts", { ascending: false }).limit(1));
+      // Старые сделки без лота/символа перезагружаем целиком (один раз после обновления)
+      ({ count: missing } = await sb.from("deals").select("deal_id", { count: "exact", head: true }).eq("account_id", acc.id).or("lots.is.null,and(is_close.eq.true,conv.is.null),and(is_close.eq.false,net_profit.neq.0)"));
+    }
     const from = last?.[0] && !missing ? new Date(last[0].exec_ts).getTime() - 3600_000 : Date.now() - HISTORY_DAYS * 86400_000;
     const raw = await c.deals(acc.ctid_trader_account_id, from, Date.now());
     const all = raw
@@ -71,21 +81,23 @@ async function pullDeals(sb: SupabaseClient, acc: Account, full = true, tz = "UT
     // Сделки из окна «последний час», которые уже сохранены, повторно не пишем и названия символов для них не грузим
     let mapped = all;
     if (last?.[0] && !missing && all.length) {
-      const { data: known } = await sb.from("deals").select("deal_id").eq("account_id", acc.id).in("deal_id", all.map(d => d.deal_id));
+      const known = st ? (st.recent || []).map(deal_id => ({ deal_id })) : (await sb.from("deals").select("deal_id").eq("account_id", acc.id).in("deal_id", all.map(d => d.deal_id))).data;
       const k = new Set((known || []).map((x: any) => String(x.deal_id)));
       mapped = all.filter(d => !k.has(String(d.deal_id)));
     }
     const access = accessOf(trader.accessRights);
     const open = await c.openPositions(acc.ctid_trader_account_id).catch(() => [] as any[]);
     const today = dayKey(new Date(), tz), wdToday = new Date(today + "T12:00:00Z").getUTCDay();
-    const { data: lastDay } = await sb.from("daily_stats").select("day").eq("account_id", acc.id).order("day", { ascending: false }).limit(1);
+    const { data: lastDay } = st ? { data: [{ day: st.last_day }] } : await sb.from("daily_stats").select("day").eq("account_id", acc.id).order("day", { ascending: false }).limit(1);
     // Открытая позиция сама по себе меняет только эквити дня — её освежаем раз в 15 минут, а не каждый запуск
     const openTick = open.length > 0 && new Date().getUTCMinutes() % 15 < 5;
     const changed = full || mapped.length > 0 || !!missing || openTick || acc.initial_balance == null
       || !(Math.abs(balance - Number((acc as any).balance)) < 0.005) || access !== (acc.access_rights || "full")
       || (wdToday !== 0 && wdToday !== 6 && lastDay?.[0]?.day !== today); // строки дней — только будни: новый будний день пересчитываем
     if (!changed) {
-      await sb.from("ctrader_accounts").update({ last_synced_at: new Date().toISOString(), sync_error: null }).eq("id", acc.id);
+      // Отметку «синхронизирован» ставим пачкой в конце запуска
+      if (touch) touch(acc.id);
+      else await sb.from("ctrader_accounts").update({ last_synced_at: new Date().toISOString(), sync_error: null }).eq("id", acc.id);
       return { initial: acc.initial_balance, changed: false };
     }
     const ids = [...new Set(mapped.map(d => d.symbol_id).filter((x): x is number => x != null))];
@@ -225,15 +237,29 @@ async function pullBars(sb: SupabaseClient, c: CTraderConnection, acc: Account) 
 }
 
 /** Пересчитывает дневную статистику и статус счёта по уже сохранённым сделкам. */
-export async function recompute(sb: SupabaseClient, acc: Account, rules: Rules, initial: number) {
+/** recent = true: свечи грузим только для позиций последних дней, минимум эквити прошлых дней берём из уже посчитанного
+ *  (свечи — самая тяжёлая часть, при полном пересчёте каждый раз читалась вся история). */
+export async function recompute(sb: SupabaseClient, acc: Account, rules: Rules, initial: number, recent = false) {
   const { data: deals } = await sb.from("deals").select(DEAL_COLS).eq("account_id", acc.id).order("exec_ts");
   const { data: journal } = await sb.from("journal").select("*").eq("user_id", acc.user_id);
-  const { data: pb } = await sb.from("position_bars").select("position_id,bars").eq("account_id", acc.id);
-  const today = dayKey(new Date(), rules.tz);
+  const positions = buildPositions((deals || []) as RawDeal[]);
+  const cutoffMs = Date.now() - 4 * 86400_000;
+  let prevMin = new Map<string, number>(), barsQ = sb.from("position_bars").select("position_id,bars").eq("account_id", acc.id);
+  if (recent) {
+    const { data: prev } = await sb.from("daily_stats").select("day,min_equity").eq("account_id", acc.id);
+    prevMin = new Map((prev || []).filter((r: any) => r.min_equity != null).map((r: any) => [r.day, Number(r.min_equity)]));
+    const ids = positions.filter(p => p.closeMs == null || p.closeMs >= cutoffMs - 86400_000).map(p => p.id);
+    // Если прошлых расчётов нет — считаем всё
+    if (prevMin.size) barsQ = barsQ.in("position_id", ids.length ? ids : [-1]);
+  }
+  const { data: pb } = await barsQ;
+  const today = dayKey(new Date(), rules.tz), cutoffDay = dayKey(new Date(cutoffMs), rules.tz);
   const minEquity = minEquityByDay({
-    initial, deals: (deals || []) as RawDeal[], positions: buildPositions((deals || []) as RawDeal[]),
+    initial, deals: (deals || []) as RawDeal[], positions,
     bars: new Map((pb || []).map((b: any) => [Number(b.position_id), b.bars as number[][]])), tz: rules.tz,
   });
+  // Дни до окна пересчёта — из прошлого расчёта (их свечи не загружались)
+  for (const [day, v] of prevMin) if (day < cutoffDay) minEquity.set(day, v);
   const res = computeAccount({
     phase: acc.phase, initialBalance: initial, deals: (deals || []) as any, journal: (journal || []) as any,
     rules, startDay: dayKey(new Date(acc.created_at), rules.tz), today, minEquity,
@@ -300,8 +326,10 @@ export function weekendSkip(now = new Date()) {
 /** light — режим крона: полная синхронизация раз в час (первый запуск часа), в остальное время только при изменениях. */
 export async function syncAll(sb: SupabaseClient, opts: { userId?: string; log?: (s: string) => void; budgetMs?: number; concurrency?: number; light?: boolean } = {}) {
   const log = opts.log || (() => {});
-  const full = !opts.light || new Date().getUTCMinutes() < 5;
+  // Полная синхронизация: по кнопке, по расписанию GitHub и раз в 6 часов в лёгком режиме
+  const nowD = new Date(), full = !opts.light || (nowD.getUTCHours() % 6 === 0 && nowD.getUTCMinutes() < 5);
   const t0 = Date.now();
+  tokenCache = new Map();
   const rules = await loadRules(sb);
   let q = sb.from("ctrader_accounts").select("*").eq("active", true).order("last_synced_at", { ascending: true, nullsFirst: true });
   if (opts.userId) q = q.eq("user_id", opts.userId);
@@ -309,12 +337,18 @@ export async function syncAll(sb: SupabaseClient, opts: { userId?: string; log?:
   if (error) throw error;
   let ok = 0, failed = 0, skipped = 0;
   const queue = [...((accounts || []) as Account[])];
+  // Лёгкий режим: состояние всех счетов одним запросом (без миграции 016 — по-старому)
+  const state = new Map<number, SyncState>(), touched: number[] = [];
+  if (opts.light && !full) {
+    const { data, error: se } = await sb.rpc("sync_state");
+    if (!se) for (const r of (data || []) as any[]) state.set(Number(r.account_id), r);
+  }
   const one = async (acc: Account) => {
     try {
       let initial = acc.initial_balance, changed = full;
-      if (acc.status === "active" || initial == null) ({ initial, changed } = await pullDeals(sb, acc, full, rules.tz));
+      if (acc.status === "active" || initial == null) ({ initial, changed } = await pullDeals(sb, acc, full, rules.tz, state.get(acc.id), state.size ? id => touched.push(id) : undefined));
       if (!changed) { ok++; log(`=   ${acc.ctid_trader_account_id} без изменений`); return; }
-      const out = await recompute(sb, acc, rules, Number(initial));
+      const out = await recompute(sb, acc, rules, Number(initial), !full);
       await notify(sb, acc, out);
       const L = out.res.days[out.res.days.length - 1];
       ok++; log(`ok  ${acc.ctid_trader_account_id} ${out.res.status} ${out.res.days.length}d total=${L?.total_pct ?? 0}% dd=${L?.dd_pct ?? 0}% start=${initial}`);
@@ -331,7 +365,9 @@ export async function syncAll(sb: SupabaseClient, opts: { userId?: string; log?:
     }
   });
   await Promise.all(workers);
-  if (!opts.budgetMs || Date.now() - t0 < opts.budgetMs) await syncChain(sb, log).catch(e => log("chain: " + e.message));
+  if (touched.length) await sb.from("ctrader_accounts").update({ last_synced_at: new Date().toISOString(), sync_error: null }).in("id", touched);
+  tokenCache = null;
+  if (full && (!opts.budgetMs || Date.now() - t0 < opts.budgetMs)) await syncChain(sb, log).catch(e => log("chain: " + e.message));
   return { ok, failed, skipped };
 }
 
