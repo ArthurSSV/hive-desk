@@ -24,8 +24,15 @@ export async function saveJournal(fd: FormData) {
   if (!open.includes(day)) redirect("/dashboard?je=window#journal");
   const mood = Number(fd.get("mood")) || null;
   const plan = fd.get("plan") === "1" ? true : fd.get("plan") === "0" ? false : null;
+  const tsRaw = String(fd.get("ts") || ""), ts = ["yes", "no", "partial"].includes(tsRaw) ? tsRaw : null;
+  const ts_note = ts && ts !== "yes" ? String(fd.get("ts_note") || "").trim().slice(0, 500) || null : null;
   const note = String(fd.get("note") || "").slice(0, 2000);
-  await sb.from("journal").upsert({ user_id: profile.id, day, mood, plan, note, updated_at: new Date().toISOString() });
+  // Обязательны: состояние, план дня и ТС
+  if (!mood || plan == null || !ts) redirect(`/dashboard?jd=${day}&je=required#journal`);
+  const row = { user_id: profile.id, day, mood, plan, note, updated_at: new Date().toISOString() };
+  const { error } = await sb.from("journal").upsert({ ...row, ts, ts_note });
+  // До миграции 015 колонок ts нет — сохраняем остальное, чтобы дневник не терялся
+  if (error) await sb.from("journal").upsert(row);
   // Флаги «нет отчёта» и «не по плану» зависят от дневника — пересчитываем сразу, не дожидаясь синхронизации
   try {
     if (!(await dispatchSync({ userId: profile.id, full: true }))) {

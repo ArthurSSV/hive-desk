@@ -508,3 +508,7 @@ th[aria-sort]{color:var(--gold)}
 .fxall{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}
 @media (max-width:760px){.fxall{grid-template-columns:1fr}}
 @media print{.fxwrap{display:none}}
+
+/* Дневник: поле «Что было вне ТС?» появляется при ответе «Нет» или «Частично» */
+.tsq .tsnote{display:none;margin-top:8px;width:100%}
+.tsq:has(input[name="ts"][value="no"]:checked) .tsnote,.tsq:has(input[name="ts"][value="partial"]:checked) .tsnote{display:block}

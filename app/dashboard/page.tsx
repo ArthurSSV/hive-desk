@@ -9,5 +9,5 @@ export default async function Dashboard({ searchParams }: { searchParams: { jd?:
   const { sb, profile } = await requireUser();
   if (profile.role === "admin" && !profile.is_trader) redirect("/admin");
   const b = await traderBundle(sb, profile.id);
-  return <TraderView b={b} mode="self" journalDay={searchParams.jd} journalSaved={!!searchParams.js} journalError={!!searchParams.je} />;
+  return <TraderView b={b} mode="self" journalDay={searchParams.jd} journalSaved={!!searchParams.js} journalError={searchParams.je === "window"} journalRequired={searchParams.je === "required"} />;
 }

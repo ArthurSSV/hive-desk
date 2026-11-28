@@ -17,7 +17,7 @@ type B = Awaited<ReturnType<typeof traderBundle>>;
 
 const usd2 = (n: number) => "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export default function TraderView({ b, mode, journalDay, journalSaved, journalError }: { b: B; mode: "self" | "admin"; journalDay?: string; journalSaved?: boolean; journalError?: boolean }) {
+export default function TraderView({ b, mode, journalDay, journalSaved, journalError, journalRequired }: { b: B; mode: "self" | "admin"; journalDay?: string; journalSaved?: boolean; journalError?: boolean; journalRequired?: boolean }) {
   const { acc, days, m, rules: R, profile, journal } = b;
   const self = mode === "self";
   if (!acc) return (
@@ -113,7 +113,7 @@ export default function TraderView({ b, mode, journalDay, journalSaved, journalE
           : <p className="fine" style={{ margin: 0 }}>Закрытых сделок пока нет.</p>}
       </section>
       <section className="panel"><div className="ph"><h2>История по дням</h2></div>
-        <div className="tablewrap"><table className="daytbl"><thead><tr><th>Дата</th><th className="n">P&amp;L дня</th><th className="n">Итог фазы</th><th className="n">Сделки</th><th className="n">Макс. лот</th><th className="n">Настр.</th><th>План</th><th>Светофор</th></tr></thead>
+        <div className="tablewrap"><table className="daytbl"><thead><tr><th>Дата</th><th className="n">P&amp;L дня</th><th className="n">Итог фазы</th><th className="n">Сделки</th><th className="n">Макс. лот</th><th className="n">Настр.</th><th>План</th><th>ТС</th><th>Светофор</th></tr></thead>
           <tbody>{[...days].reverse().slice(0, 20).map((d: any) => { const j: any = notesById.get(d.day); return (
             <tr key={d.day} style={{ cursor: "default" }}>
               <td className="mono">{fmtD(d.day)}</td>
@@ -123,9 +123,10 @@ export default function TraderView({ b, mode, journalDay, journalSaved, journalE
               <td className="n">{Number(d.max_lot) ? Number(d.max_lot).toFixed(2) : "—"}</td>
               <td className="n">{j?.mood ?? "—"}</td>
               <td>{!j ? (self && jDays.includes(d.day) ? <Link prefetch={false} href={`/dashboard?jd=${d.day}#journal`} className="fine">заполнить</Link> : <span className="fine">нет отчёта</span>) : <>{j.plan == null ? "—" : j.plan ? "да" : <span className="neg">нет</span>}{late(j) ? <span className="fine" style={{ color: "var(--amber)" }} title={lateNote(j)}> · позже</span> : null}</>}</td>
+              <td title={j?.ts_note || undefined}>{!j || !j.ts ? <span className="fine">—</span> : j.ts === "yes" ? "да" : j.ts === "partial" ? <span style={{ color: "var(--amber)" }}>частично</span> : <span className="neg">нет</span>}</td>
               <td>{d.breach ? <Pill level="failed" /> : <Pill level={d.level} />}</td>
             </tr>); })}
-            {!days.length && <tr><td colSpan={8} className="fine">Данных пока нет.</td></tr>}</tbody></table></div>
+            {!days.length && <tr><td colSpan={9} className="fine">Данных пока нет.</td></tr>}</tbody></table></div>
       </section>
     </>
   );
@@ -137,19 +138,23 @@ export default function TraderView({ b, mode, journalDay, journalSaved, journalE
                 <Link prefetch={false} key={d} href={`/dashboard?jd=${d}#journal`} scroll={false} aria-current={d === jDay ? "true" : undefined} title={has ? "Заполнен" : "Не заполнен"}>
                   <i className={has ? "on" : ""} />{d === today ? "Сегодня" : fmtD(d)}</Link>); })}</nav>
               {journalError && <div className="w l-red" style={{ marginBottom: 10 }}>Этот день закрыт: дневник можно заполнить за сегодня и три предыдущих торговых дня.</div>}
+              {journalRequired && <div className="w l-red" style={{ marginBottom: 10 }}>Заполните состояние и оба вопроса: план дня и ТС «Матрёшка».</div>}
               <form className="journal" action={saveJournal} key={jDay}>
                 <input type="hidden" name="day" value={jDay} />
                 <div><div className="fine" style={{ marginBottom: 6 }}>Состояние</div>
-                  <div className="moods">{[1, 2, 3, 4, 5].map(v => <span key={v} style={{ flex: 1, display: "flex" }}><input type="radio" name="mood" id={`m${v}`} value={v} defaultChecked={jt?.mood === v} /><label htmlFor={`m${v}`} style={{ flex: 1 }}>{v}</label></span>)}</div></div>
-                <div><div className="fine" style={{ marginBottom: 6 }}>Торговал по плану?</div>
-                  <div className="seg"><label><input type="radio" name="plan" value="1" defaultChecked={jt?.plan === true} />Да</label><label><input type="radio" name="plan" value="0" defaultChecked={jt?.plan === false} />Нет</label></div></div>
+                  <div className="moods">{[1, 2, 3, 4, 5].map(v => <span key={v} style={{ flex: 1, display: "flex" }}><input type="radio" name="mood" id={`m${v}`} value={v} required={v === 1} defaultChecked={jt?.mood === v} /><label htmlFor={`m${v}`} style={{ flex: 1 }}>{v}</label></span>)}</div></div>
+                <div><div className="fine" style={{ marginBottom: 6 }}>Торговал согласно дневному торговому плану?</div>
+                  <div className="seg"><label><input type="radio" name="plan" value="1" required defaultChecked={jt?.plan === true} />Да</label><label><input type="radio" name="plan" value="0" defaultChecked={jt?.plan === false} />Нет</label></div></div>
+                <div className="tsq"><div className="fine" style={{ marginBottom: 6 }}>Торговал согласно ТС «Матрёшка»?</div>
+                  <div className="seg"><label><input type="radio" name="ts" value="yes" required defaultChecked={jt?.ts === "yes"} />Да</label><label><input type="radio" name="ts" value="partial" defaultChecked={jt?.ts === "partial"} />Частично</label><label><input type="radio" name="ts" value="no" defaultChecked={jt?.ts === "no"} />Нет</label></div>
+                  <input className="tsnote" name="ts_note" maxLength={500} placeholder="Что было вне ТС? (коротко)" defaultValue={jt?.ts_note || ""} /></div>
                 <textarea name="note" id="note" placeholder="Что сработало, что нет (необязательно)" defaultValue={jt?.note || ""} />
                 <div style={{ display: "flex", gap: 12, alignItems: "center" }}><button className="btn" type="submit">Сохранить</button>{jt && <span className="saved">{journalSaved ? "Сохранено" : "Заполнен"}{late(jt) ? ` · ${lateNote(jt)}` : ""}</span>}</div>
                 <p className="fine" style={{ margin: 0 }}>Заполнить или поправить можно за сегодня и три предыдущих торговых дня. Выходные не считаются.</p>
               </form></section>
       )}
       <section className="panel"><div className="ph"><h2>{self ? "Последние записи" : "Дневник"}</h2></div>
-              <div className="events">{journal.slice(0, 8).map((j: any) => <div key={j.day}><span>{fmtD(j.day)} · настр. {j.mood ?? "—"} · {j.plan == null ? "—" : j.plan ? "по плану" : <span className="neg">не по плану</span>}{late(j) ? <> · <span style={{ color: "var(--amber)" }}>{lateNote(j)}</span></> : null}{j.note ? <><br /><span className="fine">{j.note}</span></> : null}</span></div>)}
+              <div className="events">{journal.slice(0, 8).map((j: any) => <div key={j.day}><span>{fmtD(j.day)} · настр. {j.mood ?? "—"} · {j.plan == null ? "—" : j.plan ? "по плану" : <span className="neg">не по плану</span>}{j.ts ? <> · {j.ts === "yes" ? "по ТС" : j.ts === "partial" ? <span style={{ color: "var(--amber)" }}>частично по ТС</span> : <span className="neg">не по ТС</span>}</> : null}{j.ts_note ? <><br /><span className="fine">Вне ТС: {j.ts_note}</span></> : null}{late(j) ? <> · <span style={{ color: "var(--amber)" }}>{lateNote(j)}</span></> : null}{j.note ? <><br /><span className="fine">{j.note}</span></> : null}</span></div>)}
                 {!journal.length && <p className="fine">Записей пока нет.</p>}</div></section>
     </div>
   );
@@ -167,7 +172,7 @@ export default function TraderView({ b, mode, journalDay, journalSaved, journalE
       {acc.sync_error && <div className="w l-yellow notice">Последняя синхронизация не удалась: {acc.sync_error}</div>}
       {warns.length > 0 && <div className="warn">{warns.map((w, i) => <div key={i} className={`w l-${w.lv}`}>{w.t}</div>)}</div>}
 
-      <CabinetTabs initial={journalDay || journalSaved || journalError ? "journal" : "dashboard"} force={!!(journalDay || journalSaved || journalError)} tabs={[
+      <CabinetTabs initial={journalDay || journalSaved || journalError || journalRequired ? "journal" : "dashboard"} force={!!(journalDay || journalSaved || journalError || journalRequired)} tabs={[
         { id: "dashboard", label: "Дашборд", node: dashboard },
         { id: "deals", label: "Сделки", count: closedCount, node: <DealsHistory deals={b.deals} login={acc.trader_login || acc.ctid_trader_account_id} initial={init} accountId={acc.id} tz={vtz} dayTz={R.tz} /> },
         { id: "analytics", label: "Аналитика", node: <Analytics deals={b.deals as any} initial={init} tz={vtz} meta={(b as any).meta} /> },

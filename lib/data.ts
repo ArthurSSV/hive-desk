@@ -342,7 +342,7 @@ export async function groupInsights(sb: SupabaseClient, accs: { uid: string; nam
   const [deals, meta, journal, rows] = await Promise.all([
     fetchAll<any>(() => sb.from("deals").select("account_id,position_id,side,lots,volume,price,entry_price,conv,exec_ts,is_close,net_profit").in("account_id", ids).gte("exec_ts", sinceTs).order("exec_ts").order("deal_id")),
     fetchAll<any>(() => sb.from("position_meta").select("account_id,position_id,sl,tp,close_reason,exits").in("account_id", ids).order("position_id")).catch(() => [] as any[]),
-    fetchAll<any>(() => sb.from("journal").select("user_id,day,plan").in("user_id", uids).gte("day", start).lte("day", end).order("day")),
+    fetchAll<any>(() => sb.from("journal").select("*").in("user_id", uids).gte("day", start).lte("day", end).order("day")),
     fetchAll<any>(() => sb.from("daily_stats").select("account_id,day,trades,dd_pct,day_loss_pct,breach").in("account_id", ids).order("day").order("account_id")),
   ]);
   const by = <T extends Record<string, any>>(xs: T[], k: string) => { const m = new Map<any, T[]>(); for (const x of xs) { if (!m.has(x[k])) m.set(x[k], []); m.get(x[k])!.push(x); } return m; };

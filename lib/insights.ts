@@ -34,7 +34,7 @@ export type Insight = ReturnType<typeof insightOf>;
  * Дисциплина трейдера за период и его текущее состояние.
  * risk: null — по счёту ещё нет данных о стопах (миграция или старые сделки).
  */
-export function insightOf(o: { period: Pos[]; recent: Pos[]; journal: { day: string; plan: boolean | null }[]; tradedDays: string[]; idleDays: number; dd: number; dayLoss: number; rules: Rules }) {
+export function insightOf(o: { period: Pos[]; recent: Pos[]; journal: { day: string; plan: boolean | null; ts?: string | null }[]; tradedDays: string[]; idleDays: number; dd: number; dayLoss: number; rules: Rules }) {
   const P = o.period, R = o.rules;
   const withMeta = P.filter(p => p.risk != null);
   const withSL = withMeta.filter(p => (p.risk ?? 0) > 0);
@@ -52,12 +52,16 @@ export function insightOf(o: { period: Pos[]; recent: Pos[]; journal: { day: str
   const planned = o.journal.filter(j => j.plan != null), jDays = new Set(o.journal.map(j => j.day));
   const journalPct = o.tradedDays.length ? Math.round((o.tradedDays.filter(d => jDays.has(d)).length / o.tradedDays.length) * 100) : null;
   const planPct = planned.length ? Math.round((planned.filter(j => j.plan).length / planned.length) * 100) : null;
+  // По ТС «Матрёшка»: да — 100, частично — 50, нет — 0
+  const tsAns = o.journal.filter(j => j.ts === "yes" || j.ts === "no" || j.ts === "partial");
+  const tsPct = tsAns.length ? Math.round(tsAns.reduce((a, j) => a + (j.ts === "yes" ? 100 : j.ts === "partial" ? 50 : 0), 0) / tsAns.length) : null;
+  const offTs = tsAns.filter(j => j.ts !== "yes").length;
   const slPct = withMeta.length ? Math.round((withSL.length / withMeta.length) * 100) : null;
   const lotUpPct = after ? Math.round((up / after) * 100) : null;
-  // Балл дисциплины 0–100: стоп 30 · стабильный риск 20 · лот после стопа 20 · по плану 15 · дневник 15.
+  // Балл дисциплины 0–100: стоп 30 · стабильный риск 20 · лот после стопа 20 · план дня 5 · ТС 10 · дневник 15.
   // Части без данных не штрафуют: их вес делится между остальными.
   const parts: [number | null, number][] = [
-    [slPct, 30], [cv == null ? null : Math.max(0, 100 - Math.min(100, cv * 100)), 20], [lotUpPct == null ? null : 100 - lotUpPct, 20], [planPct, 15], [journalPct, 15],
+    [slPct, 30], [cv == null ? null : Math.max(0, 100 - Math.min(100, cv * 100)), 20], [lotUpPct == null ? null : 100 - lotUpPct, 20], [planPct, 5], [tsPct, 10], [journalPct, 15],
   ];
   const known = parts.filter(([v]) => v != null), wsum = known.reduce((a, [, w]) => a + w, 0);
   const score = wsum ? Math.round(known.reduce((a, [v, w]) => a + (v as number) * w, 0) / wsum) : null;
@@ -70,9 +74,10 @@ export function insightOf(o: { period: Pos[]; recent: Pos[]; journal: { day: str
   if (noSL >= 2) why.push({ lv: "a", t: `${noSL} ${noSL < 5 ? "сделки" : "сделок"} без стопа` });
   if (cv != null && cv > 0.5) why.push({ lv: "a", t: "риск скачет от сделки к сделке" });
   if (o.idleDays >= 3) why.push({ lv: "a", t: `не торгует ${o.idleDays} торг. дн.` });
+  if (offTs >= 2) why.push({ lv: "a", t: `вне ТС ${offTs} ${offTs < 5 ? "дня" : "дней"}` });
   if (journalPct != null && o.tradedDays.length >= 3 && journalPct < 40) why.push({ lv: "a", t: `дневник ${journalPct}% дней` });
   return {
-    n: P.length, wins: P.filter(p => p.win).length, risk, cv, slPct, noSL, metaN: withMeta.length, avgR: avg(Rs), lotUpPct, planPct, journalPct, score, streak,
+    n: P.length, wins: P.filter(p => p.win).length, risk, cv, slPct, noSL, metaN: withMeta.length, avgR: avg(Rs), lotUpPct, planPct, tsPct, journalPct, score, streak,
     why, urgent: why.some(w => w.lv === "r"),
   };
 }

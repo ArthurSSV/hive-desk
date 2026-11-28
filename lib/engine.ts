@@ -3,7 +3,7 @@
 import { zoneOf, type Rules, type Zone } from "./rules";
 
 export type DealRow = { exec_ts: string; is_close: boolean; net_profit: number; volume: number | null; lots?: number | null; position_id?: number | null };
-export type JournalRow = { day: string; mood: number | null; plan: boolean | null };
+export type JournalRow = { day: string; mood: number | null; plan: boolean | null; ts?: "yes" | "no" | "partial" | null };
 export type Flag = { lv: "red" | "yellow"; t: string };
 export type Level = Zone;
 
@@ -17,7 +17,7 @@ export type DayStat = {
   trades: number;
   max_lot: number;
   mood: number | null;
-  plan: boolean | null;
+  plan: boolean | null; ts?: "yes" | "no" | "partial" | null;
   checkin: boolean;
   day_loss_pct: number; // худший убыток за день с учётом плавающего, % от баланса на начало дня (как у FundedHive)
   dd_pct: number;       // макс. просадка от начального баланса с учётом плавающего, %
@@ -140,6 +140,7 @@ export function computeAccount(opts: {
       max_lot: r2(tr.maxLot),
       mood: j?.mood ?? null,
       plan: j?.plan ?? null,
+      ts: j?.ts ?? null, // по ТС «Матрёшка» — только для флагов, в daily_stats не пишется
       checkin: !!j,
       day_loss_pct: r2(dayStart > 0 ? Math.max(0, ((dayStart - low) / dayStart) * 100) : 0),
       dd_pct: r2(ddMax),
@@ -169,6 +170,9 @@ export function flagsAt(days: DayStat[], j: number, R: Rules): { level: Level; f
   if (d.traded && avg > 0 && d.trades >= avg * 2 && d.trades >= 4) f.push({ lv: "red", t: `Овертрейдинг: ${d.trades} сделок при норме ${avg.toFixed(0)}` });
   const p = days[j - 1];
   if (d.plan === false && p && p.plan === false) f.push({ lv: "red", t: "2 дня подряд не по плану" });
+  if (d.ts === "no" && p && p.ts === "no") f.push({ lv: "red", t: "2 дня подряд не по ТС" });
+  else if (d.ts === "no") f.push({ lv: "yellow", t: "Торговал не по ТС" });
+  else if (d.ts === "partial") f.push({ lv: "yellow", t: "Частично вне ТС" });
   let streak = 0;
   for (let k = j; k >= 0 && streak < 10; k--) { const x = days[k]; if (!x.traded) continue; if (x.pnl < 0) streak++; else break; }
   if (streak >= 3) f.push({ lv: "yellow", t: `${streak} убыточных дня подряд` });

@@ -242,7 +242,7 @@ export default async function Summary({ searchParams }: { searchParams: { day?: 
   const totalOf = new Map(S.traders.map(t => [t.key, t.total]));
   const avg = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   const kp = (k: string, v: string, c: string, sub: string) => <div key={k}><div className="k">{k}</div><div className={`v ${c}`}>{v}</div><div className="s">{sub}</div></div>;
-  const drows: DRow[] = live.map(x => ({ key: x.key, uid: x.uid, name: x.name, phase: x.phase, n: x.ins.n, score: x.ins.score, risk: x.ins.risk, cv: x.ins.cv, slPct: x.ins.slPct, avgR: x.ins.avgR, lotUpPct: x.ins.lotUpPct, planPct: x.ins.planPct, journalPct: x.ins.journalPct, res: totalOf.get(x.key) ?? null }));
+  const drows: DRow[] = live.map(x => ({ key: x.key, uid: x.uid, name: x.name, phase: x.phase, n: x.ins.n, score: x.ins.score, risk: x.ins.risk, cv: x.ins.cv, slPct: x.ins.slPct, avgR: x.ins.avgR, lotUpPct: x.ins.lotUpPct, planPct: x.ins.planPct, tsPct: (x.ins as any).tsPct ?? null, journalPct: x.ins.journalPct, res: totalOf.get(x.key) ?? null }));
   const all = GI?.people || [], started = all.length, failedP = all.filter(x => x.failed);
   const reasons: [string, string, number][] = [["max", "Общая просадка", 0], ["daily", "Дневной лимит", 0], ["signal", "Проп отключил торговлю у границы лимита", 0], ["manual", "Отмечено вручную", 0]];
   for (const f of failedP) { const r = reasons.find(x => x[0] === f.reason); if (r) r[2]++; }
@@ -268,7 +268,8 @@ export default async function Summary({ searchParams }: { searchParams: { day?: 
         {kp("Риск на сделку", avg(drows.map(r => r.risk)) == null ? "—" : `${avg(drows.map(r => r.risk))!.toFixed(2)}%`, "", "в среднем")}
         {kp("Со стопом", avg(drows.map(r => r.slPct)) == null ? "—" : `${Math.round(avg(drows.map(r => r.slPct))!)}%`, "", "доля сделок")}
         {kp("Лот после стопа ↑", avg(drows.map(r => r.lotUpPct)) == null ? "—" : `${Math.round(avg(drows.map(r => r.lotUpPct))!)}%`, "neg", "как часто увеличивают")}
-        {kp("По плану", avg(drows.map(r => r.planPct)) == null ? "—" : `${Math.round(avg(drows.map(r => r.planPct))!)}%`, "", "по дневникам")}
+        {kp("План дня", avg(drows.map(r => r.planPct)) == null ? "—" : `${Math.round(avg(drows.map(r => r.planPct))!)}%`, "", "по дневникам")}
+        {kp("По ТС", avg(drows.map(r => r.tsPct)) == null ? "—" : `${Math.round(avg(drows.map(r => r.tsPct))!)}%`, "", "частично = ½")}
         {kp("Дневник", avg(drows.map(r => r.journalPct)) == null ? "—" : `${Math.round(avg(drows.map(r => r.journalPct))!)}%`, "", "торговых дней с записью")}
       </div>
       <section className="panel"><div className="ph"><h2>Дисциплина трейдеров {FOR[P]}</h2><span className="fine">нажмите на заголовок колонки, чтобы отсортировать</span></div>

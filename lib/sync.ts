@@ -227,7 +227,7 @@ async function pullBars(sb: SupabaseClient, c: CTraderConnection, acc: Account) 
 /** Пересчитывает дневную статистику и статус счёта по уже сохранённым сделкам. */
 export async function recompute(sb: SupabaseClient, acc: Account, rules: Rules, initial: number) {
   const { data: deals } = await sb.from("deals").select(DEAL_COLS).eq("account_id", acc.id).order("exec_ts");
-  const { data: journal } = await sb.from("journal").select("day,mood,plan").eq("user_id", acc.user_id);
+  const { data: journal } = await sb.from("journal").select("*").eq("user_id", acc.user_id);
   const { data: pb } = await sb.from("position_bars").select("position_id,bars").eq("account_id", acc.id);
   const today = dayKey(new Date(), rules.tz);
   const minEquity = minEquityByDay({
