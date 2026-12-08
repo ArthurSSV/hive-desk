@@ -33,6 +33,8 @@ export async function rulesOf(sb: SupabaseClient) {
 }
 
 export const isArchived = (a: Account) => !!(a as any).archived && !(a as any).removed;
+/** Дата выхода из челленджа (миграция 017): последний день, который ещё считается. Админов не касается. */
+export const leftAt = (p: any): string | null => (p && p.role !== "admin" && p.left_at ? String(p.left_at) : null);
 
 /** Для админа: если активного счёта нет, показываем последний из архива. */
 export async function traderBundle(sb: SupabaseClient, userId: string, opts: { archive?: boolean } = {}) {
@@ -77,8 +79,11 @@ export async function groupBundle(sb: SupabaseClient) {
   for (const d of days || []) { const r = { ...d, level: zoneOf(d.total_pct, phaseOf.get(d.account_id) ?? 1, rules), traded: d.trades > 0 || Number(d.pnl) !== 0, mood: moods.get(d.user_id + d.day) ?? null }; if (!daysByAcc.has(d.account_id)) daysByAcc.set(d.account_id, []); daysByAcc.get(d.account_id)!.push(r); }
   const todayIso = new Date().toISOString().slice(0, 10);
   const archive: { p: any; accs: Account[] }[] = [];
+  const left: { p: any; acc: Account | null }[] = [];
   const traders = (profiles || []).filter((p: any) => {
     const accs = accByUser.get(p.id) || [];
+    // Вышел из челленджа — уходит из «Группы» в отдельный список «Вышли»
+    if (leftAt(p)) { left.push({ p, acc: currentAccount(accs) || accs.filter(isArchived).pop() || null }); return false; }
     // Только архивные счета — трейдер уходит из списка группы в строку «В архиве»
     if (!currentAccount(accs) && accs.some(isArchived) && !accs.some(a => !isArchived(a) && !(a as any).removed)) { archive.push({ p, accs: accs.filter(isArchived) }); return false; }
     return true;
@@ -95,7 +100,7 @@ export async function groupBundle(sb: SupabaseClient) {
     if (!temp.has(d.day)) temp.set(d.day, { day: d.day, red: 0, yellow: 0, work: 0, green: 0 });
     const r = temp.get(d.day)! as any; if (d.level in r) r[d.level]++;
   }
-  return { traders, archive, teams, temp: [...temp.values()].sort((a, b) => a.day.localeCompare(b.day)).slice(-22), rules };
+  return { traders, archive, left: left.sort((a, b) => leftAt(b.p)!.localeCompare(leftAt(a.p)!)), teams, temp: [...temp.values()].sort((a, b) => a.day.localeCompare(b.day)).slice(-22), rules };
 }
 
 export type Period = "day" | "week" | "month" | "all" | "range";
@@ -141,6 +146,9 @@ export async function summaryBundle(sb: SupabaseClient, opts: { day?: string; pe
   const rows = ids.length
     ? await fetchAll<any>(() => sb.from("daily_stats").select("account_id,day,pnl,pnl_pct,total_pct,trades,breach").in("account_id", ids).gte("day", gs).order("day").order("account_id"))
     : [];
+  // Вышедшие из челленджа: в «Сводке» только дни до даты выхода включительно
+  const leftByAcc = new Map(allMembers.filter(m => leftAt(m.p)).map(m => [m.acc.id, leftAt(m.p)!]));
+  if (leftByAcc.size) for (let i = rows.length - 1; i >= 0; i--) { const l = leftByAcc.get(rows[i].account_id); if (l && rows[i].day > l) rows.splice(i, 1); }
   const rowsByAcc = new Map<number, any[]>();
   for (const r of rows) { if (!rowsByAcc.has(r.account_id)) rowsByAcc.set(r.account_id, []); rowsByAcc.get(r.account_id)!.push(r); }
 
@@ -148,7 +156,8 @@ export async function summaryBundle(sb: SupabaseClient, opts: { day?: string; pe
   // Архивный счёт участвует в периоде, только если он ещё жил в нём (есть строки не раньше начала периода)
   const lastRow = new Map<number, string>();
   for (const r of rows) lastRow.set(r.account_id, r.day);
-  const alive = (ms: Member[], start: string) => ms.filter(m => !isArchived(m.acc) || (lastRow.get(m.acc.id) ?? "") >= start);
+  // Вышедший участвует в периоде, только если вышел не раньше его начала
+  const alive = (ms: Member[], start: string) => ms.filter(m => (!isArchived(m.acc) || (lastRow.get(m.acc.id) ?? "") >= start) && !((leftAt(m.p) ?? "9999") < start));
   const scopeRaw = opts.scope || "all";
   const pick = new Set(opts.pick || []);
   const teamOf = (m: Member) => m.p.team_id as number | null;
@@ -200,7 +209,7 @@ export async function summaryBundle(sb: SupabaseClient, opts: { day?: string; pe
     const mr = agg(members);
     return { ...base, empty: false as const, ...mr, tops: topsFor(start, end, mr.bestByDay), accs: accsOf(alive(members, start)), allDays, key: `${f}_${t}`, start, end, label: periodLabel("range", period, f, t), anchor: end, prev: null, next: null, compare: compareOf(agg), first, last, from: f, to: t };
   }
-  function accsOf(ms: Member[]) { return ms.map(m => ({ uid: m.p.id as string, name: m.p.name as string, acc: m.acc })); }
+  function accsOf(ms: Member[]) { return ms.map(m => ({ uid: m.p.id as string, name: m.p.name as string, acc: m.acc, left: leftAt(m.p) })); }
   function agg0() { return aggregate([], rowsByAcc, rules, period, first, first); }
   const keys = [...new Set(allDays.map(d => periodKey(d, period)))];
   const anchor = opts.day && /^\d{4}-\d{2}-\d{2}$/.test(opts.day) ? opts.day : allDays[allDays.length - 1];
@@ -293,7 +302,7 @@ export function aggregate(members: Member[], rowsByAcc: Map<number, any[]>, rule
   const people = persons.map(({ id, ms, main }) => {
     const ts = ms.map(m => tByAcc.get(m.acc.id)!), mt = tByAcc.get(main.acc.id)!;
     const has = ts.some(t => t.pnl != null), pnl = ts.reduce((a, t) => a + (t.pnl ?? 0), 0);
-    return { id, name: main.p.name as string, team: main.p.team_id as number | null, main: mt, size: mt.size,
+    return { id, name: main.p.name as string, team: main.p.team_id as number | null, main: mt, size: mt.size, left: !!leftAt(main.p),
       pnl: has ? pnl : null, pct: has ? (pnl / mt.size) * 100 : null, trades: ts.reduce((a, t) => a + t.trades, 0) };
   });
   const zones = { green: 0, work: 0, yellow: 0, red: 0, failed: 0 } as Record<string, number>;
@@ -332,7 +341,7 @@ export function aggregate(members: Member[], rowsByAcc: Map<number, any[]>, rule
 }
 
 /** Риск-радар, дисциплина, аналитика и воронка для «Сводки»: по выбранным трейдерам и периоду. */
-export async function groupInsights(sb: SupabaseClient, accs: { uid: string; name: string; acc: Account }[], start: string, end: string, allDays: string[], rules: ReturnType<typeof normalizeRules>) {
+export async function groupInsights(sb: SupabaseClient, accs: { uid: string; name: string; acc: Account; left?: string | null }[], start: string, end: string, allDays: string[], rules: ReturnType<typeof normalizeRules>) {
   const ids = accs.map(a => a.acc.id), uids = accs.map(a => a.uid);
   if (!ids.length) return null;
   const today = allDays[allDays.length - 1];
@@ -348,7 +357,7 @@ export async function groupInsights(sb: SupabaseClient, accs: { uid: string; nam
   const by = <T extends Record<string, any>>(xs: T[], k: string) => { const m = new Map<any, T[]>(); for (const x of xs) { if (!m.has(x[k])) m.set(x[k], []); m.get(x[k])!.push(x); } return m; };
   const dealsBy = by(deals, "account_id"), metaBy = by(meta, "account_id"), jBy = by(journal, "user_id"), rowsBy = by(rows, "account_id");
   const inP = (ms: number) => { const d = dayKey(new Date(ms), rules.tz); return d >= start && d <= end; };
-  const people = accs.map(({ uid, name, acc }) => {
+  const people = accs.map(({ uid, name, acc, left }) => {
     const init = Number(acc.initial_balance), all = positionsOf(dealsBy.get(acc.id) || [], metaBy.get(acc.id) || [], init);
     const r = rowsBy.get(acc.id) || [], last = r[r.length - 1];
     const traded = r.filter(x => x.trades > 0).map(x => x.day as string);
@@ -360,7 +369,7 @@ export async function groupInsights(sb: SupabaseClient, accs: { uid: string; nam
     const reason = !failed ? null : (acc as any).manual_failed ? "manual" : breach === "daily" ? "daily" : breach === "max" ? "max" : "signal";
     const fDay = failed ? String((acc as any).status_day || "") : "";
     const life = failed && fDay ? allDays.filter(d => d >= String(acc.created_at).slice(0, 10) && d <= fDay).length : null;
-    return { uid, key: `${uid}-${acc.id}`, accId: acc.id as number, archived: isArchived(acc), name, phase: acc.phase, failed, reason, life, ins };
+    return { uid, key: `${uid}-${acc.id}`, accId: acc.id as number, archived: isArchived(acc), left: !!left, name, phase: acc.phase, failed, reason, life, ins };
   });
   // Сделки периода для общей аналитики: каждая помечена трейдером и размером его счёта
   const initOf = new Map(accs.map(a => [a.acc.id, Number(a.acc.initial_balance)])), whoOf = new Map(accs.map(a => [a.acc.id, a.uid]));

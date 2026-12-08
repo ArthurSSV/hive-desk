@@ -46,7 +46,7 @@ export default async function Summary({ searchParams }: { searchParams: { day?: 
   const bp = ppl.find(x => x.pnl! > 0), wp = [...ppl].reverse().find(x => x.pnl! < 0);
   const best = bp ? { name: bp.name, pnlPct: bp.pct } : undefined;
   const worst = wp ? { name: wp.name, pnlPct: wp.pct } : undefined;
-  const attention = (((S as any).people || []) as Pp[]).filter(x => x.main.zone === "red" || x.main.zone === "yellow").map(x => ({ name: x.name, zone: x.main.zone as keyof typeof LEVEL_LABEL }));
+  const attention = (((S as any).people || []) as Pp[]).filter(x => !(x as any).left && (x.main.zone === "red" || x.main.zone === "yellow")).map(x => ({ name: x.name, zone: x.main.zone as keyof typeof LEVEL_LABEL }));
   const titleFor = day ? `за ${S.label.short}` : P === "all" ? "за всё время" : P === "range" ? `за ${S.label.short}` : `${FOR[P]} ${S.label.short}`;
   const rangeQ = `/admin/summary?x=1${scopeQ}`;
   const year = S.end.slice(0, 4);
@@ -236,8 +236,10 @@ export default async function Summary({ searchParams }: { searchParams: { day?: 
   </>);
   const GI = noDays ? null : await groupInsights(sb, (S as any).accs || [], S.start, S.end, (S as any).allDays || [], S.rules);
   // Риск-радар и «Дисциплина» — только живые счета; архивные остаются в «Воронке»
+  // Дисциплина — все, кто был в периоде; риск-радар — только те, кто ещё в челлендже
   const live = (GI?.people || []).filter(x => !x.failed && !x.archived);
-  const radar = live.filter(x => x.ins.why.length).sort((a, b) => Number(b.ins.urgent) - Number(a.ins.urgent) || b.ins.why.filter(w => w.lv === "r").length - a.ins.why.filter(w => w.lv === "r").length || b.ins.why.length - a.ins.why.length);
+  const watch = live.filter(x => !x.left);
+  const radar = watch.filter(x => x.ins.why.length).sort((a, b) => Number(b.ins.urgent) - Number(a.ins.urgent) || b.ins.why.filter(w => w.lv === "r").length - a.ins.why.filter(w => w.lv === "r").length || b.ins.why.length - a.ins.why.length);
   const urgentN = radar.filter(x => x.ins.urgent).length;
   const totalOf = new Map(S.traders.map(t => [t.key, t.total]));
   const avg = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
@@ -251,7 +253,7 @@ export default async function Summary({ searchParams }: { searchParams: { day?: 
 
   const radarTab = (
     <section className="panel"><div className="ph"><h2>Кому нужна помощь</h2><span className="fine">текущее состояние · отсортировано по срочности · нажмите, чтобы открыть карточку</span></div>
-      <div className="note" style={{ marginBottom: 12 }}><span>Срочно: <b className="neg">{urgentN}</b></span><span>Внимание: <b style={{ color: "var(--amber)" }}>{radar.length - urgentN}</b></span><span>Всё спокойно: <b className="pos">{live.length - radar.length}</b></span></div>
+      <div className="note" style={{ marginBottom: 12 }}><span>Срочно: <b className="neg">{urgentN}</b></span><span>Внимание: <b style={{ color: "var(--amber)" }}>{radar.length - urgentN}</b></span><span>Всё спокойно: <b className="pos">{watch.length - radar.length}</b></span></div>
       {radar.length ? <div className="rad">{radar.map(x => (
         <Link prefetch={false} key={x.key} href={`/admin/trader/${x.uid}`} className={x.ins.urgent ? "u" : "w"}>
           <span className="lvl">{x.ins.urgent ? "срочно" : "внимание"}</span>

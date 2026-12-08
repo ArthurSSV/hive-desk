@@ -336,7 +336,12 @@ export async function syncAll(sb: SupabaseClient, opts: { userId?: string; log?:
   const { data: accounts, error } = await q;
   if (error) throw error;
   let ok = 0, failed = 0, skipped = 0;
-  const queue = [...((accounts || []) as Account[])];
+  // Вышедшие из челленджа: счёт синхронизируется до дня выхода включительно (без миграции 017 — никого)
+  const today = dayKey(new Date(), rules.tz);
+  const { data: leftRows } = await sb.from("profiles").select("id,left_at").not("left_at", "is", null);
+  const gone = new Set((leftRows || []).filter((p: any) => String(p.left_at) < today).map((p: any) => p.id as string));
+  const queue = ((accounts || []) as Account[]).filter(a => !gone.has(a.user_id));
+  if (gone.size) log(`вышли из челленджа, пропуск: ${((accounts || []) as Account[]).length - queue.length}`);
   // Лёгкий режим: состояние всех счетов одним запросом (без миграции 016 — по-старому)
   const state = new Map<number, SyncState>(), touched: number[] = [];
   if (opts.light && !full) {

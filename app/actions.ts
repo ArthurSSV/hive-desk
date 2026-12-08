@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireAdmin, requireUser, serviceClient, userClient } from "@/lib/supabase";
+import { requireAdmin, requireUser, serviceClient, userClient, hasLeft } from "@/lib/supabase";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseUrl, anonKey, appUrl } from "@/lib/env";
 import { dayKey, journalDays } from "@/lib/engine";
@@ -16,6 +16,7 @@ export async function signOut() {
 
 export async function saveJournal(fd: FormData) {
   const { sb, profile } = await requireUser();
+  if (hasLeft(profile)) redirect("/dashboard"); // вышел из челленджа — только просмотр
   const rules = await loadRules(sb);
   const today = dayKey(new Date(), rules.tz);
   const open = journalDays(today);
@@ -47,6 +48,7 @@ export async function saveJournal(fd: FormData) {
 
 export async function activateAccount(fd: FormData) {
   const { sb, profile } = await requireUser();
+  if (hasLeft(profile)) redirect("/dashboard"); // вышел из челленджа — только просмотр
   const id = Number(fd.get("id"));
   const phase = Number(fd.get("phase"));
   const initial = fd.get("initial") ? Number(fd.get("initial")) : null;
@@ -66,6 +68,7 @@ export async function activateAccount(fd: FormData) {
 /** Кнопка «Обновить»: синхронизация уходит в GitHub Actions, данные появятся примерно через минуту. */
 export async function syncMe(): Promise<"queued" | "done" | "wait"> {
   const { sb, profile } = await requireUser();
+  if (hasLeft(profile)) return "wait";
   // Не чаще раза в минуту, чтобы не упираться в лимиты cTrader
   const { data: accs } = await sb.from("ctrader_accounts").select("last_synced_at").eq("user_id", profile.id).eq("active", true);
   const last = Math.max(0, ...(accs || []).map(a => (a.last_synced_at ? Date.parse(a.last_synced_at) : 0)));
@@ -163,6 +166,7 @@ export async function saveInvite(fd: FormData) {
 // ---------- Удаление счёта: трейдер просит, админ подтверждает ----------
 export async function requestRemoval(fd: FormData) {
   const { sb, profile } = await requireUser();
+  if (hasLeft(profile)) redirect("/dashboard"); // вышел из челленджа — только просмотр
   const cancel = fd.get("cancel") === "1";
   await sb.from("ctrader_accounts").update({ delete_requested_at: cancel ? null : new Date().toISOString() }).eq("id", Number(fd.get("id"))).eq("user_id", profile.id);
   revalidatePath("/connect");
@@ -263,4 +267,29 @@ export async function guideSaveText(fd: FormData) {
   await svc.from("settings").update({ rules: { ...raw, guide: { ...guide, title, note, show: fd.get("show") === "1" } } }).eq("id", 1);
   revalidatePath("/", "layout");
   redirect("/admin/rules?saved=guide#guide");
+}
+
+// ---------- Вышел из челленджа (миграция 017) ----------
+export async function setLeft(fd: FormData) {
+  await requireAdmin();
+  const user = String(fd.get("user"));
+  const day = String(fd.get("left_at") || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) redirect(`/admin/trader/${user}?e=left`);
+  const access = fd.get("left_access") === "block" ? "block" : "view";
+  const note = String(fd.get("left_note") || "").trim().slice(0, 200) || null;
+  const { error } = await serviceClient().from("profiles").update({ left_at: day, left_access: access, left_note: note }).eq("id", user).neq("role", "admin");
+  if (error) redirect(`/admin/trader/${user}?e=migrate17`);
+  revalidatePath("/admin"); revalidatePath("/admin/summary"); revalidatePath(`/admin/trader/${user}`);
+  redirect(`/admin/trader/${user}?ok=left`);
+}
+
+export async function clearLeft(fd: FormData) {
+  await requireAdmin();
+  const user = String(fd.get("user"));
+  const { error } = await serviceClient().from("profiles").update({ left_at: null, left_access: null, left_note: null }).eq("id", user);
+  if (error) redirect(`/admin/trader/${user}?e=migrate17`);
+  // Синхронизация возобновится со следующего запуска; сразу подтягиваем пропущенные дни
+  try { await requestSync(serviceClient(), user); } catch { /* догонит крон */ }
+  revalidatePath("/admin"); revalidatePath("/admin/summary"); revalidatePath(`/admin/trader/${user}`);
+  redirect(`/admin/trader/${user}?ok=back`);
 }

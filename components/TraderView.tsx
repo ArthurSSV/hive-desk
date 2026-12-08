@@ -20,11 +20,16 @@ const usd2 = (n: number) => "$" + n.toLocaleString("en-US", { minimumFractionDig
 export default function TraderView({ b, mode, journalDay, journalSaved, journalError, journalRequired }: { b: B; mode: "self" | "admin"; journalDay?: string; journalSaved?: boolean; journalError?: boolean; journalRequired?: boolean }) {
   const { acc, days, m, rules: R, profile, journal } = b;
   const self = mode === "self";
+  // Вышел из челленджа: свой кабинет только на просмотр
+  const leftDay = profile && profile.role !== "admin" && profile.left_at ? String(profile.left_at) : null;
+  const edit = self && !leftDay;
+  const leftNote = self && leftDay ? <div className="w l-yellow notice">Вы вышли из челленджа {leftDay.split("-").reverse().join(".")}. Ваша история доступна для просмотра, подключить счёт и вести дневник больше нельзя.</div> : null;
   if (!acc) return (
     <div className="panel" style={{ display: "grid", gap: 12 }}>
-      <h1>{self ? "Подключите счёт cTrader" : `${profile?.name || "Трейдер"}: счёт не подключён`}</h1>
+      {leftNote}
+      <h1>{self ? (leftDay ? "Счёт не подключён" : "Подключите счёт cTrader") : `${profile?.name || "Трейдер"}: счёт не подключён`}</h1>
       <p className="sub">{self ? "Без подключения мы не видим сделки и не можем считать прогресс." : "Трейдер зарегистрировался, но ещё не выбрал счёт для отслеживания."}</p>
-      {self && <Link prefetch={false} className="btn" href="/connect">Подключить cTrader</Link>}
+      {edit && <Link prefetch={false} className="btn" href="/connect">Подключить cTrader</Link>}
     </div>
   );
   const init = Number(acc.initial_balance || 0);
@@ -81,7 +86,7 @@ export default function TraderView({ b, mode, journalDay, journalSaved, journalE
   const pxs = (v: any) => (v == null ? "—" : Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 }));
   const dts = (iso: string) => new Date(iso).toLocaleString("ru-RU", { timeZone: vtz, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   const closedCount = positions.length; // закрытых сделок (позиций), а не частей
-  const todayOpen = jDays.includes(today), needJournal = self && !failed && todayOpen && !notesById.has(today);
+  const todayOpen = jDays.includes(today), needJournal = edit && !failed && todayOpen && !notesById.has(today);
 
   const dashboard = (
     <>
@@ -122,7 +127,7 @@ export default function TraderView({ b, mode, journalDay, journalSaved, journalE
               <td className="n">{d.trades || "—"}</td>
               <td className="n">{Number(d.max_lot) ? Number(d.max_lot).toFixed(2) : "—"}</td>
               <td className="n">{j?.mood ?? "—"}</td>
-              <td>{!j ? (self && jDays.includes(d.day) ? <Link prefetch={false} href={`/dashboard?jd=${d.day}#journal`} className="fine">заполнить</Link> : <span className="fine">нет отчёта</span>) : <>{j.plan == null ? "—" : j.plan ? "да" : <span className="neg">нет</span>}{late(j) ? <span className="fine" style={{ color: "var(--amber)" }} title={lateNote(j)}> · позже</span> : null}</>}</td>
+              <td>{!j ? (edit && jDays.includes(d.day) ? <Link prefetch={false} href={`/dashboard?jd=${d.day}#journal`} className="fine">заполнить</Link> : <span className="fine">нет отчёта</span>) : <>{j.plan == null ? "—" : j.plan ? "да" : <span className="neg">нет</span>}{late(j) ? <span className="fine" style={{ color: "var(--amber)" }} title={lateNote(j)}> · позже</span> : null}</>}</td>
               <td title={j?.ts_note || undefined}>{!j || !j.ts ? <span className="fine">—</span> : j.ts === "yes" ? "да" : j.ts === "partial" ? <span style={{ color: "var(--amber)" }}>частично</span> : <span className="neg">нет</span>}</td>
               <td>{d.breach ? <Pill level="failed" /> : <Pill level={d.level} />}</td>
             </tr>); })}
@@ -131,8 +136,8 @@ export default function TraderView({ b, mode, journalDay, journalSaved, journalE
     </>
   );
   const journalTab = (
-    <div className={self ? "grid2 jgrid" : undefined}>
-      {self && (
+    <div className={edit ? "grid2 jgrid" : undefined}>
+      {edit && (
             <section className="panel" id="journal"><div className="ph"><h2>Дневник за {fmtD(jDay)}</h2>{jDay !== today && <span className="fine">задним числом</span>}</div>
               <nav className="jdays" aria-label="День дневника">{jDays.map(d => { const has = notesById.has(d); return (
                 <Link prefetch={false} key={d} href={`/dashboard?jd=${d}#journal`} scroll={false} aria-current={d === jDay ? "true" : undefined} title={has ? "Заполнен" : "Не заполнен"}>
@@ -165,10 +170,11 @@ export default function TraderView({ b, mode, journalDay, journalSaved, journalE
           <p className="sub">Счёт #{acc.trader_login || acc.ctid_trader_account_id} · {acc.broker_name || "cTrader"} · баланс {usd(acc.balance)} · старт фазы {usd(acc.initial_balance)}{access !== "full" ? <> · <span style={{ color: failed ? "var(--red)" : "var(--amber)" }}>cTrader: {ACCESS_LABEL[access]}</span></> : !self && acc.access_rights ? " · cTrader: торговля разрешена" : null}{self ? " · эти данные видите только вы и админ" : ` · ${profile?.email}`}</p></div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span className="fine">{acc.last_synced_at ? `Обновлено ${new Date(acc.last_synced_at).toLocaleString("ru-RU", { timeZone: vtz, hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}` : "Ещё не синхронизирован"}</span>
-          {self && <Link prefetch={false} className="btn ghost" href="/connect" title="Подключение cTrader и выбор счёта"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ verticalAlign: "-2px", marginRight: 6 }} aria-hidden="true"><path d="M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8" /></svg>Подключение<i className="okdot" /></Link>}
-          {self && <SyncButton action={syncMe as any} />}
+          {edit && <Link prefetch={false} className="btn ghost" href="/connect" title="Подключение cTrader и выбор счёта"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ verticalAlign: "-2px", marginRight: 6 }} aria-hidden="true"><path d="M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8" /></svg>Подключение<i className="okdot" /></Link>}
+          {edit && <SyncButton action={syncMe as any} />}
         </div>
       </div>
+      {leftNote}
       {acc.sync_error && <div className="w l-yellow notice">Последняя синхронизация не удалась: {acc.sync_error}</div>}
       {warns.length > 0 && <div className="warn">{warns.map((w, i) => <div key={i} className={`w l-${w.lv}`}>{w.t}</div>)}</div>}
 

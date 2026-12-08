@@ -2,7 +2,8 @@ import Link from "next/link";
 import { appUrl } from "@/lib/env";
 import { headers } from "next/headers";
 import { requireAdmin } from "@/lib/supabase";
-import { groupBundle } from "@/lib/data";
+import { groupBundle, leftAt } from "@/lib/data";
+import { clearLeft } from "@/app/actions";
 import { TempChart, PhaseTag } from "@/components/ui";
 import AdminTable, { type Row } from "@/components/AdminTable";
 import CopyReport from "@/components/CopyReport";
@@ -10,6 +11,8 @@ import { LEVEL_LABEL } from "@/lib/rules";
 import { viewerTz } from "@/lib/tz";
 
 export const dynamic = "force-dynamic";
+
+const fmtDay = (d: string) => d.split("-").reverse().join(".");
 
 const plural = (n: number) => { const a = n % 10, b = n % 100; return `${n} ${a === 1 && b !== 11 ? "трейдер" : a >= 2 && a <= 4 && (b < 12 || b > 14) ? "трейдера" : "трейдеров"}`; };
 
@@ -20,7 +23,7 @@ export default async function Admin() {
   const invite = (st as any)?.invite_code as string | null;
   const { data: reqs } = await sb.from("ctrader_accounts").select("user_id,trader_login,ctid_trader_account_id").not("delete_requested_at", "is", null).eq("removed", false);
   const regLink = `${site}/register${invite ? `?code=${encodeURIComponent(invite)}` : ""}`;
-  const { traders: T, archive, teams, temp, rules: R } = await groupBundle(sb);
+  const { traders: T, archive, left, teams, temp, rules: R } = await groupBundle(sb);
   const nameOf = new Map(T.map(t => [t.p.id, t.p.name]));
   const teamName = new Map(teams.map(t => [t.id, t.name]));
   const withAcc = T.filter(t => t.acc);
@@ -83,6 +86,18 @@ export default async function Admin() {
         </section>
       </div>
       <AdminTable teams={teams.map(t => t.name)} rows={rows} max={R.max} redDD={R.redDD} minDays={R.minDays} />
+      {left.length > 0 && (
+        <details className="panel leftlist">
+          <summary><h2>Вышли из челленджа</h2><span className="pill l-failed">{left.length}</span><span className="fine">в «Сводке» их дни до даты выхода остаются</span></summary>
+          <div className="leftrows">{left.map(({ p }) => (
+            <div className="acc" key={p.id}>
+              <div style={{ minWidth: 0 }}>
+                <Link prefetch={false} href={`/admin/trader/${p.id}`}><b>{p.name}</b></Link>
+                <div className="fine">вышел {fmtDay(leftAt(p)!)} · {p.left_access === "block" ? "вход закрыт" : "только просмотр"}{p.team_id && teamName.get(p.team_id) ? ` · ${teamName.get(p.team_id)}` : ""}{p.left_note ? ` · ${p.left_note}` : ""}</div>
+              </div>
+              <form action={clearLeft}><input type="hidden" name="user" value={p.id} /><button className="btn ghost" type="submit">Вернуть</button></form>
+            </div>))}</div>
+        </details>)}
     </>
   );
 }

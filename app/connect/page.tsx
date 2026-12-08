@@ -1,4 +1,5 @@
-import { requireUser } from "@/lib/supabase";
+import { redirect } from "next/navigation";
+import { requireUser, hasLeft } from "@/lib/supabase";
 import { activateAccount, requestRemoval } from "../actions";
 import { PHASE_LABEL } from "@/lib/rules";
 import { usd } from "@/components/ui";
@@ -7,6 +8,7 @@ export const dynamic = "force-dynamic";
 
 export default async function Connect({ searchParams }: { searchParams: { error?: string; ok?: string } }) {
   const { sb, profile } = await requireUser();
+  if (hasLeft(profile)) redirect("/dashboard"); // вышедший из челленджа счета не подключает
   const { data: all } = await sb.from("ctrader_accounts").select("*").eq("user_id", profile.id).eq("removed", false).order("created_at");
   const accounts = (all || []).filter((a: any) => !a.archived); // счета в архиве трейдер не включает
   return (

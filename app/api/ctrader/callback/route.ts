@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { siteOrigin } from "@/lib/env";
 import { cookies } from "next/headers";
-import { serviceClient, userClient } from "@/lib/supabase";
+import { serviceClient, userClient, hasLeft } from "@/lib/supabase";
 import { CTraderConnection, exchangeCode } from "@/lib/ctrader";
 
 export const maxDuration = 60;
@@ -11,6 +11,9 @@ export async function GET(req: NextRequest) {
   const fail = (msg: string) => NextResponse.redirect(`${base}/connect?error=${encodeURIComponent(msg)}`);
   const { data: { user } } = await userClient().auth.getUser();
   if (!user) return NextResponse.redirect(`${base}/login`);
+  // Вышедший из челленджа счета не подключает
+  const { data: me } = await userClient().from("profiles").select("*").eq("id", user.id).single();
+  if (hasLeft(me as any)) return NextResponse.redirect(`${base}/dashboard`);
 
   const code = req.nextUrl.searchParams.get("code");
   const state = req.nextUrl.searchParams.get("state");

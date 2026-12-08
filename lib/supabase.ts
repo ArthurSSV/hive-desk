@@ -25,7 +25,11 @@ export function serviceClient() {
   return createClient(URL(), serviceKey(), { auth: { persistSession: false } });
 }
 
-export type Profile = { id: string; name: string; email: string; role: "trader" | "admin"; wallet: string | null; created_at: string; is_trader?: boolean };
+export type Profile = { id: string; name: string; email: string; role: "trader" | "admin"; wallet: string | null; created_at: string; is_trader?: boolean;
+  left_at?: string | null; left_access?: "view" | "block" | null; left_note?: string | null };
+
+/** Вышел из челленджа (миграция 017). Админов не касается. */
+export const hasLeft = (p: Pick<Profile, "role" | "left_at"> | null | undefined) => !!p && p.role !== "admin" && !!p.left_at;
 
 export async function requireUser(): Promise<{ sb: ReturnType<typeof userClient>; profile: Profile }> {
   const sb = userClient();
@@ -33,6 +37,8 @@ export async function requireUser(): Promise<{ sb: ReturnType<typeof userClient>
   if (!user) redirect("/login");
   const { data: profile } = await sb.from("profiles").select("*").eq("id", user.id).single();
   if (!profile) redirect("/login?e=profile");
+  // Вышел из челленджа с закрытым входом — только экран «участие завершено»
+  if (hasLeft(profile as Profile) && (profile as Profile).left_access === "block") redirect("/left");
   return { sb, profile: profile as Profile };
 }
 

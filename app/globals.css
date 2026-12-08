@@ -512,3 +512,19 @@ th[aria-sort]{color:var(--gold)}
 /* Дневник: поле «Что было вне ТС?» появляется при ответе «Нет» или «Частично» */
 .tsq .tsnote{display:none;margin-top:8px;width:100%}
 .tsq:has(input[name="ts"][value="no"]:checked) .tsnote,.tsq:has(input[name="ts"][value="partial"]:checked) .tsnote{display:block}
+
+/* Вышли из челленджа */
+.leftlist summary{display:flex;gap:10px;align-items:center;flex-wrap:wrap;cursor:pointer;list-style:none;min-height:36px}
+.leftlist summary::-webkit-details-marker{display:none}
+.leftlist summary::before{content:"▸";color:var(--muted);transition:transform .15s}
+.leftlist[open] summary::before{transform:rotate(90deg)}
+.leftlist summary h2{margin:0}
+.leftrows{display:grid;gap:10px;margin-top:12px}
+.leftform{display:grid;gap:12px;max-width:620px}
+.leftform .opts{display:grid;gap:8px}
+.leftform .opt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line2);border-radius:10px;padding:10px 12px;background:var(--surface2);cursor:pointer}
+.leftform .opt:has(input:checked){border-color:var(--gold);background:color-mix(in srgb,var(--gold) 8%,transparent)}
+.leftform .opt input{margin-top:4px;accent-color:var(--gold)}
+.leftform .opt b{display:block;font-size:14px}
+.leftbanner{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+@media print{.leftlist{display:none}}

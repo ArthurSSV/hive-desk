@@ -3,7 +3,7 @@ import { FxPill } from "@/components/FxDay";
 import { viewerTz } from "@/lib/tz";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { userClient } from "@/lib/supabase";
+import { userClient, hasLeft } from "@/lib/supabase";
 import { signOut } from "./actions";
 import NotificationBell from "@/components/NotificationBell";
 import { supabaseUrl, anonKey } from "@/lib/env";
@@ -17,10 +17,12 @@ export const metadata: Metadata = { title: "Матрёшка — Челленд�
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const sb = userClient();
   const { data: { user } } = await sb.auth.getUser();
-  const { data: profile } = user ? await sb.from("profiles").select("role,name,is_trader").eq("id", user.id).single() : { data: null };
+  const { data: profile } = user ? await sb.from("profiles").select("*").eq("id", user.id).single() : { data: null };
   const admin = profile?.role === "admin";
   // Кнопка материала для трейдеров (и админов, которые тоже торгуют)
-  const trader = !!profile && (!admin || !!profile.is_trader);
+  // Вышедшим из челленджа материалы не показываем; с закрытым входом — только кнопка «Выйти»
+  const left = hasLeft(profile as any), blocked = left && (profile as any)?.left_access === "block";
+  const trader = !!profile && (!admin || !!profile.is_trader) && !left;
   const guide = trader ? normalizeRules((await sb.from("settings").select("rules").eq("id", 1).single()).data?.rules).guide : null;
   const theme = cookies().get("theme")?.value === "light" ? "light" : "dark";
   return (
@@ -48,7 +50,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               {admin && <Link prefetch={false} href="/admin/summary">Сводка</Link>}
               {admin && <Link prefetch={false} href="/admin/teams">Команды</Link>}
               {admin && <Link prefetch={false} href="/admin/rules">Правила</Link>}
-              {(!admin || profile?.is_trader) && <Link prefetch={false} href="/dashboard">Мой кабинет</Link>}
+              {(!admin || profile?.is_trader) && !blocked && <Link prefetch={false} href="/dashboard">Мой кабинет</Link>}
               {admin && <NotificationBell url={supabaseUrl()} anon={anonKey()} />}
               <ThemeToggle />
               <form action={signOut}><button className="signout" type="submit">Выйти</button></form>

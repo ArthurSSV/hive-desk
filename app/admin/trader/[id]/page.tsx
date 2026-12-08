@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/supabase";
-import { traderBundle } from "@/lib/data";
+import { traderBundle, leftAt } from "@/lib/data";
+import { dayKey } from "@/lib/engine";
 import TraderView from "@/components/TraderView";
 import ConfirmRemove from "@/components/ConfirmRemove";
 import SyncButton from "@/components/SyncButton";
-import { adminAccountAction, confirmAccount, sendPasswordReset, syncUser } from "@/app/actions";
+import { adminAccountAction, confirmAccount, sendPasswordReset, syncUser, setLeft, clearLeft } from "@/app/actions";
 import ConfirmButton from "@/components/ConfirmButton";
 import { PHASE_LABEL } from "@/lib/rules";
 import { usd } from "@/components/ui";
@@ -17,11 +18,18 @@ export default async function TraderCard({ params, searchParams }: { params: { i
   const { sb } = await requireAdmin();
   const b = await traderBundle(sb, params.id, { archive: true });
   if (!b.profile) notFound();
+  const lf = leftAt(b.profile), canLeave = b.profile.role !== "admin";
+  const fmtDay = (d: string) => d.split("-").reverse().join(".");
   return (
     <>
       <div className="head"><Link prefetch={false} href="/admin" className="fine">← Вся группа</Link>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><SyncButton action={syncUser} user={params.id} label="Синхронизировать сейчас" />
         <form action={sendPasswordReset}><input type="hidden" name="user" value={params.id} /><button className="btn ghost" type="submit" title={`Письмо уйдёт на ${b.profile.email}`}>Отправить ссылку для сброса пароля</button></form></div></div>
+      {lf && <div className="w l-yellow notice leftbanner"><b>Вышел из челленджа {fmtDay(lf)}</b><span>{b.profile.left_access === "block" ? "Вход закрыт." : "Доступен только просмотр своей истории."} После этой даты не синхронизируется и не попадает в «Сводку».{b.profile.left_note ? ` Заметка: ${b.profile.left_note}` : ""}</span></div>}
+      {searchParams.ok === "left" && <div className="w l-green notice">Выход из челленджа сохранён.</div>}
+      {searchParams.ok === "back" && <div className="w l-green notice">Трейдер возвращён в челлендж. Синхронизация возобновится в ближайшие минуты.</div>}
+      {searchParams.e === "left" && <div className="w l-red notice">Укажите дату выхода.</div>}
+      {searchParams.e === "migrate17" && <div className="w l-red notice">Сначала выполните в Supabase SQL из файла supabase/migrations/017_left.sql.</div>}
       {searchParams.ok === "reset" && <div className="w l-green notice">Письмо со ссылкой для нового пароля отправлено на {b.profile.email}. Ссылка действует 1 час.</div>}
       {searchParams.e === "reset" && <div className="w l-red notice">Не удалось отправить письмо. Возможно, лимит писем: подождите минуту и попробуйте снова.</div>}
       {searchParams.ok === "account" && <div className="w l-green notice">Счёт подтверждён, статистика пересчитана.</div>}
@@ -73,7 +81,26 @@ export default async function TraderCard({ params, searchParams }: { params: { i
           <p className="fine" style={{ marginTop: 10 }}>Выбывший счёт отправляйте в архив: он уйдёт из «Группы», а его результаты останутся в прошлых днях «Сводки». Удаление — только для ошибочно подключённых счетов: удалённый счёт пропадает вместе с историей. Если трейдер снова подключит его через cTrader, он появится как новый и будет ждать подтверждения баланса.</p>
         </section>)}
       <TraderView b={b} mode="admin" />
-      <section className="panel"><div className="ph"><h2>Участие в группе</h2></div><ConfirmRemove id={params.id} name={b.profile.name} /></section>
+      <section className="panel"><div className="ph"><h2>Участие в челлендже</h2>{lf ? <span className="pill l-failed"><span className="dot" />Вышел {fmtDay(lf)}</span> : <span className="pill l-green"><span className="dot" />Участвует</span>}</div>
+        {canLeave && (lf
+          ? <form action={clearLeft} style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 14 }}>
+              <input type="hidden" name="user" value={params.id} />
+              <button className="btn" type="submit">Вернуть в челлендж</button>
+              <span className="fine">Человек снова появится в «Группе» и «Сводке», синхронизация возобновится и подтянет пропущенные дни.</span>
+            </form>
+          : <details style={{ marginBottom: 14 }}><summary className="btn ghost" style={{ display: "inline-flex", color: "var(--red)", borderColor: "var(--red)" }}>Вышел из челленджа…</summary>
+              <form action={setLeft} className="leftform" style={{ marginTop: 12 }}>
+                <input type="hidden" name="user" value={params.id} />
+                <label className="field" htmlFor="lf-day">Дата выхода — последний день, который ещё считается<input id="lf-day" name="left_at" type="date" required defaultValue={dayKey(new Date(), b.rules.tz)} /></label>
+                <div className="opts"><span className="fine">Доступ после выхода</span>
+                  <label className="opt"><input type="radio" name="left_access" value="view" defaultChecked /><span><b>Только просмотр своей истории</b><span className="fine">Может зайти и посмотреть свои дни, дневник и сделки. Подключить счёт и писать в дневник нельзя.</span></span></label>
+                  <label className="opt"><input type="radio" name="left_access" value="block" /><span><b>Закрыть вход</b><span className="fine">При входе увидит сообщение, что участие завершено.</span></span></label>
+                </div>
+                <label className="field" htmlFor="lf-note">Заметка для админов (необязательно)<input id="lf-note" name="left_note" maxLength={200} placeholder="Например: вышел из клуба" /></label>
+                <div><button className="btn" type="submit">Сохранить</button></div>
+                <p className="fine" style={{ margin: 0 }}>Результаты до даты выхода остаются в «Сводке» и PDF. После неё человек пропадает из «Группы», «Сводки», топов и риск-радара, а его счёт перестаёт синхронизироваться.</p>
+              </form></details>)}
+        <ConfirmRemove id={params.id} name={b.profile.name} /></section>
     </>
   );
 }
