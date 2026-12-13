@@ -646,3 +646,4 @@ nav.tabs a[aria-current=page]{color:var(--gold)}
   table.dcards td[data-l="Открыта"],table.dcards td[data-l="Закрыта"]{white-space:normal}
   table.dcards td[data-l="Закрыта"]{grid-column:2 / span 1}
 }
+@media (max-width:900px){header.top .fxwrap{order:4}}
