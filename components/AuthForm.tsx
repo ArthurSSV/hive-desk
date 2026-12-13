@@ -3,10 +3,11 @@ import { useState } from "react";
 import Link from "next/link";
 import { createBrowserClient } from "@supabase/ssr";
 import { supabaseUrl, anonKey } from "@/lib/env";
+import TelegramLogin from "@/components/TelegramLogin";
 
 const sb = () => createBrowserClient(supabaseUrl(), anonKey());
 
-export default function AuthForm({ mode, notice, code }: { mode: "login" | "register"; notice?: string; code?: string }) {
+export default function AuthForm({ mode, notice, code, tgBot }: { mode: "login" | "register"; notice?: string; code?: string; tgBot?: string | null }) {
   const reg = mode === "register";
   const [err, setErr] = useState(""), [info, setInfo] = useState(notice || ""), [busy, setBusy] = useState(false);
 
@@ -49,6 +50,7 @@ export default function AuthForm({ mode, notice, code }: { mode: "login" | "regi
         {info && <div className="notice">{info}</div>}
         <button className="btn" type="submit" disabled={busy}>{busy ? "Подождите…" : reg ? "Создать аккаунт" : "Войти"}</button>
       </form>
+      {!reg && tgBot && <div className="panel tgalt"><div className="or"><span>или</span></div><TelegramLogin bot={tgBot} /><p className="fine">Работает, если Telegram уже подключён в кабинете.</p></div>}
       <p className="fine" style={{ textAlign: "center" }}>{reg ? <>Уже есть аккаунт? <Link prefetch={false} href="/login">Войти</Link></> : <>Впервые здесь? <Link prefetch={false} href="/register">Зарегистрироваться</Link></>}</p>
     </div>
   );

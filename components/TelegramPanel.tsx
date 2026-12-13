@@ -23,7 +23,7 @@ export default function TelegramPanel({ p, botReady, back, note, events }: { p: 
               <label className="field" htmlFor="tg-nick" style={{ flex: "1 1 220px" }}>Ваш ник Telegram — обязателен, по нему с вами свяжутся<input id="tg-nick" name="telegram" placeholder="@username" required autoCapitalize="off" spellCheck={false} /></label>
               <button className="btn" type="submit">Сохранить</button></form>}
         {linked
-          ? <form action={tgUnlink} className="tgbot"><input type="hidden" name="back" value={back} /><span className="fine">Сюда приходят: {events}.</span><button className="btn ghost" type="submit">Отключить</button></form>
+          ? <form action={tgUnlink} className="tgbot"><input type="hidden" name="back" value={back} /><span className="fine">Сюда приходят: {events}. Теперь можно входить в кабинет кнопкой «Войти через Telegram».</span><button className="btn ghost" type="submit">Отключить</button></form>
           : <form action={tgLink} className="tgbot"><span className="fine">{botReady ? `Бот пришлёт: ${events}. Нажмите кнопку, в Telegram — «Start».` : "Уведомления в Telegram появятся, когда админ настроит бота."}</span>{botReady && <button className="btn" type="submit">Подключить Telegram</button>}</form>}
       </div>
     </section>
