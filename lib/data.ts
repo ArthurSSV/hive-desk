@@ -348,12 +348,18 @@ export async function groupInsights(sb: SupabaseClient, accs: { uid: string; nam
   // Сделки: за период и за последние 45 дней (для текущих серий), с запасом неделю на открытия позиций
   const since = [start, new Date(Date.now() - 45 * 86400_000).toISOString().slice(0, 10)].sort()[0];
   const sinceTs = new Date(Date.parse(since + "T00:00:00Z") - 7 * 86400_000).toISOString();
-  const [deals, meta, journal, rows] = await Promise.all([
+  const [deals, journal, rows] = await Promise.all([
     fetchAll<any>(() => sb.from("deals").select("account_id,position_id,side,lots,volume,price,entry_price,conv,exec_ts,is_close,net_profit").in("account_id", ids).gte("exec_ts", sinceTs).order("exec_ts").order("deal_id")),
-    fetchAll<any>(() => sb.from("position_meta").select("account_id,position_id,sl,tp,close_reason,exits").in("account_id", ids).order("position_id")).catch(() => [] as any[]),
     fetchAll<any>(() => sb.from("journal").select("*").in("user_id", uids).gte("day", start).lte("day", end).order("day")),
     fetchAll<any>(() => sb.from("daily_stats").select("account_id,day,trades,dd_pct,day_loss_pct,breach").in("account_id", ids).order("day").order("account_id")),
   ]);
+  // Стопы/цели — только по позициям из выборки, а не за всю историю (экономит память сервера и трафик)
+  const posIds = [...new Set(deals.map((d: any) => d.position_id).filter((x: any) => x != null))];
+  const meta: any[] = [];
+  for (let i = 0; i < posIds.length; i += 300) {
+    const part = await fetchAll<any>(() => sb.from("position_meta").select("account_id,position_id,sl,tp,close_reason,exits").in("account_id", ids).in("position_id", posIds.slice(i, i + 300)).order("position_id")).catch(() => [] as any[]);
+    meta.push(...part);
+  }
   const by = <T extends Record<string, any>>(xs: T[], k: string) => { const m = new Map<any, T[]>(); for (const x of xs) { if (!m.has(x[k])) m.set(x[k], []); m.get(x[k])!.push(x); } return m; };
   const dealsBy = by(deals, "account_id"), metaBy = by(meta, "account_id"), jBy = by(journal, "user_id"), rowsBy = by(rows, "account_id");
   const inP = (ms: number) => { const d = dayKey(new Date(ms), rules.tz); return d >= start && d <= end; };
