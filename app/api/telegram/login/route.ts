@@ -1,7 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createHash, createHmac, timingSafeEqual } from "crypto";
 import { siteOrigin } from "@/lib/env";
-import { serviceClient, userClient } from "@/lib/supabase";
+import { createServerClient } from "@supabase/ssr";
+import { serviceClient } from "@/lib/supabase";
+import { supabaseUrl, anonKey } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +28,15 @@ export async function GET(req: NextRequest) {
   const { data: link, error } = await svc.auth.admin.generateLink({ type: "magiclink", email: p.email });
   const token_hash = link?.properties?.hashed_token;
   if (error || !token_hash) return back("tg_fail");
-  const { error: e2 } = await userClient().auth.verifyOtp({ type: "magiclink", token_hash });
+  // Cookie сессии пишем прямо в ответ-редирект, иначе браузер может её не получить
+  const res = NextResponse.redirect(new URL("/dashboard", siteOrigin(req)));
+  const sb = createServerClient(supabaseUrl(), anonKey(), {
+    cookies: {
+      getAll: () => req.cookies.getAll(),
+      setAll: list => list.forEach(({ name, value, options }) => res.cookies.set(name, value, options)),
+    },
+  });
+  const { error: e2 } = await sb.auth.verifyOtp({ type: "magiclink", token_hash });
   if (e2) return back("tg_fail");
-  return NextResponse.redirect(new URL("/", siteOrigin(req)));
+  return res;
 }
