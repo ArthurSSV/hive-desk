@@ -54,9 +54,9 @@ export default function AdminTable({ rows, max, redDD, minDays, teams = [] }: { 
               <td data-l="P&L фазы" className={`n ${cls(r.total)}`}>{noAcc ? "—" : <>{sg(r.total)}%{r.target ? <span className="mini"><i style={{ width: `${prog}%`, background: "var(--hive)" }} /></span> : null}</>}</td>
               <td data-l="Сегодня" className={`n ${cls(r.today)}`}>{noAcc || r.status === "failed" ? "—" : `${sg(r.today)}%`}</td>
               <td data-l="Макс. DD" className="n">{noAcc ? "—" : <>{r.maxDD.toFixed(1)}%<span className="mini"><i style={{ width: `${Math.min(100, (r.maxDD / max) * 100)}%`, background: ddCol }} /></span></>}</td>
-              <td data-l="Прибыльн. дни" className="n">{r.days}{r.target ? <span className="fine">/{minDays}</span> : null}</td>
-              <td data-l="Сделки / норма" className={`n ${over ? "neg" : ""}`}>{r.trades}<span className="fine"> / {r.avgTrades.toFixed(0)}</span></td>
-              <td data-l="Настр." className="n">{r.mood ?? "—"}</td>
+              <td data-l="Приб. дни" className="n">{r.days}{r.target ? <span className="fine">/{minDays}</span> : null}</td>
+              <td data-l="Сделки" className={`n ${over ? "neg" : ""}`}>{r.trades}<span className="fine"> / {r.avgTrades.toFixed(0)}</span></td>
+              <td data-l="Настрой" className="n">{r.mood ?? "—"}</td>
               <td data-l="Причины"><span className="flagtxt" title={r.flags}>{r.flags || "—"}</span></td>
             </tr>);
         })}

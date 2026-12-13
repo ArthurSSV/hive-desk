@@ -639,3 +639,10 @@ nav.tabs a[aria-current=page]{color:var(--gold)}
   table.dcards td[data-l="Открыта"]{order:6;grid-column:1}
   table.dcards td[data-l="Закрыта"]{order:7;grid-column:2 / span 2}
 }
+@media (max-width:700px){table.cards,table.dcards{min-width:0!important;width:100%!important;table-layout:auto}}
+@media (max-width:700px){
+  table.dcards td,table.cards td{background:none!important}
+  table.dcards tr.alt{background:var(--surface2)}
+  table.dcards td[data-l="Открыта"],table.dcards td[data-l="Закрыта"]{white-space:normal}
+  table.dcards td[data-l="Закрыта"]{grid-column:2 / span 1}
+}
