@@ -80,24 +80,24 @@ export default function DealsHistory({ deals, login, initial, accountId, tz, day
       {day && (
         <div className="dayfilter">Сделки за <b className="mono">{day.slice(8)}.{day.slice(5, 7)}</b> · {rows.length} сд. · итог дня <b className={`mono ${daySum >= 0 ? "pos" : "neg"}`}>{daySum < 0 ? "-" : "+"}${Math.abs(daySum).toFixed(2)}</b>
           <button type="button" className="linkbtn" onClick={() => { setDay(null); setPage(0); }}>Показать все</button></div>)}
-      <div className="tablewrap"><table>
+      <div className="tablewrap"><table className="dcards">
         <thead><tr><th>Счёт</th><th>Позиция</th><th>Открыта</th><th>Символ</th><th>Сторона</th><th className="n">Лот</th><th className="n">Цена входа</th><th className="n">Цена выхода</th><th>Закрыта</th><th className="n">Прибыль</th><th className="n">Прибыль %</th></tr></thead>
         <tbody className="blocks">{view.map(({ d, o, side, pct }, i) => (
           <tr key={d.deal_id} className={[parts.label.has(d.deal_id) ? "multi" : "", alt[i] ? "alt" : "", hot && d.position_id === hover!.pos ? "hl" : ""].join(" ").trim() || undefined}
             style={{ cursor: "pointer", background: hover?.key === d.deal_id ? "rgba(232,181,74,.06)" : undefined }}
             onMouseEnter={e => !hover?.pinned && show(e, d.deal_id, d.position_id, false)} onMouseLeave={leave}
             onClick={e => show(e, d.deal_id, d.position_id, true)} title="Наведите или нажмите, чтобы открыть график">
-            <td className="mono">{login}</td>
-            <td className="mono">{d.position_id ?? "—"}{parts.label.has(d.deal_id) && <span className={`part${parts.label.get(d.deal_id)!.sl ? " sl" : ""}`}>{parts.label.get(d.deal_id)!.t}</span>}</td>
-            <td className="mono">{o ? dt(o.exec_ts) : "—"}</td>
-            <td><b>{d.symbol || "—"}</b></td>
-            <td><span className={`side ${side}`}>{side === "buy" ? "BUY" : "SELL"}</span></td>
-            <td className="n">{d.lots != null ? Number(d.lots).toFixed(2) : "—"}</td>
-            <td className="n">{px(d.entry_price ?? o?.price ?? null)}</td>
-            <td className="n">{px(d.price)}</td>
-            <td className="mono">{dt(d.exec_ts)}</td>
-            <td className={`n ${Number(d.net_profit) > 0 ? "pos" : Number(d.net_profit) < 0 ? "neg" : ""}`}>{Number(d.net_profit) < 0 ? "-" : ""}${Math.abs(Number(d.net_profit)).toFixed(2)}</td>
-            <td className={`n ${pct > 0 ? "pos" : pct < 0 ? "neg" : ""}`}>{pct.toFixed(2)}%</td>
+            <td data-l="Счёт" className="mono">{login}</td>
+            <td data-l="Позиция" className="mono">{d.position_id ?? "—"}{parts.label.has(d.deal_id) && <span className={`part${parts.label.get(d.deal_id)!.sl ? " sl" : ""}`}>{parts.label.get(d.deal_id)!.t}</span>}</td>
+            <td data-l="Открыта" className="mono">{o ? dt(o.exec_ts) : "—"}</td>
+            <td data-l="Символ"><b>{d.symbol || "—"}</b></td>
+            <td data-l="Сторона"><span className={`side ${side}`}>{side === "buy" ? "BUY" : "SELL"}</span></td>
+            <td data-l="Лот" className="n">{d.lots != null ? Number(d.lots).toFixed(2) : "—"}</td>
+            <td data-l="Вход" className="n">{px(d.entry_price ?? o?.price ?? null)}</td>
+            <td data-l="Выход" className="n">{px(d.price)}</td>
+            <td data-l="Закрыта" className="mono">{dt(d.exec_ts)}</td>
+            <td data-l="Прибыль" className={`n ${Number(d.net_profit) > 0 ? "pos" : Number(d.net_profit) < 0 ? "neg" : ""}`}>{Number(d.net_profit) < 0 ? "-" : ""}${Math.abs(Number(d.net_profit)).toFixed(2)}</td>
+            <td data-l="%" className={`n ${pct > 0 ? "pos" : pct < 0 ? "neg" : ""}`}>{pct.toFixed(2)}%</td>
           </tr>))}
           {!view.length && <tr><td colSpan={11} className="fine">{day ? "В этот день сделок нет." : "Закрытых сделок пока нет."}</td></tr>}
         </tbody></table></div>

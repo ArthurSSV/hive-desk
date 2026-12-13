@@ -200,7 +200,7 @@ export default async function Summary({ searchParams }: { searchParams: { day?: 
         <section className="panel pg" style={{ order: 2 }}>
           <div className="printmini"><span className="brand">Матрёшка — Челлендж</span><span>{isAll ? "Сводка группы" : `Сводка · ${S.scope.name}`} · {titleFor}</span></div>
           <div className="ph"><h2>По дням</h2>{P === "all" && <span className="fine">{S.table.length} дн.</span>}</div>
-          <div className="tablewrap" style={{ maxHeight: 560, overflowY: "auto" }}><table style={{ minWidth: 0 }}>
+          <div className="tablewrap daysbox" style={{ maxHeight: 560, overflowY: "auto" }}><table style={{ minWidth: 0 }}>
             <thead><tr><th>Дата</th><th className="n">Итог дня</th><th className="n">Группа</th><th className="n">+ / −</th><th className="n printonly">Сделок</th><th className="printonly">Лучший</th></tr></thead>
             <tbody>{S.table.map(r => (
               <tr key={r.day} className={(S as any).failedByDay?.[r.day] ? "dead" : undefined} style={{ cursor: "default", background: day && r.day === S.end ? "rgba(232,181,74,.06)" : undefined }}>
@@ -311,7 +311,7 @@ export default async function Summary({ searchParams }: { searchParams: { day?: 
             </>}
           </div>
         </div>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-start", justifyContent: "flex-end" }}>
+        <div className="headtools" style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-start", justifyContent: "flex-end" }}>
           <ShareImage data={card} top={top} />
           {collage && <WeekCollage data={collage} />}
           <PrintPdf />

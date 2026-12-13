@@ -8,6 +8,7 @@ import { signOut } from "./actions";
 import NotificationBell from "@/components/NotificationBell";
 import { supabaseUrl, anonKey } from "@/lib/env";
 import TzCookie from "@/components/TzCookie";
+import NavLinks from "@/components/NavLinks";
 import ThemeToggle from "@/components/ThemeToggle";
 import { cookies } from "next/headers";
 import { normalizeRules } from "@/lib/rules";
@@ -36,7 +37,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <header className="top"><div className="wrap">
           <Link prefetch={false} href="/" className="brand" style={{ color: "inherit", textDecoration: "none" }}>
             <svg width="24" height="28" viewBox="0 0 24 28" aria-hidden="true"><path d="M12 1.5c3.3 0 5.6 2.6 5.6 5.7 0 1.3-.4 2.4-1 3.4 2.6 1.6 4.4 4.6 4.4 8.3 0 5-4 7.6-9 7.6s-9-2.6-9-7.6c0-3.7 1.8-6.7 4.4-8.3-.6-1-1-2.1-1-3.4 0-3.1 2.3-5.7 5.6-5.7z" fill="none" stroke="var(--gold)" strokeWidth="1.6" /><circle cx="12" cy="7.4" r="2.6" fill="var(--gold)" /><path d="M7.6 18.6c1.2 1.6 2.8 2.4 4.4 2.4s3.2-.8 4.4-2.4" fill="none" stroke="var(--gold)" strokeWidth="1.6" strokeLinecap="round" /></svg>
-            Матрёшка — Челлендж
+            <span>Матрёшка<span className="bx"> — Челлендж</span></span>
           </Link>
           {guide?.show && guide.file && (
             <a className="guide" href="/guide" target="_blank" rel="noopener" title="Откроется PDF, его можно скачать">
@@ -46,15 +47,18 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           {user && <FxPill tz={viewerTz()} />}
           {user && (
             <nav className="tabs" aria-label="Разделы">
-              {admin && <Link prefetch={false} href="/admin">Группа</Link>}
-              {admin && <Link prefetch={false} href="/admin/summary">Сводка</Link>}
-              {admin && <Link prefetch={false} href="/admin/teams">Команды</Link>}
-              {admin && <Link prefetch={false} href="/admin/rules">Правила</Link>}
-              {(!admin || profile?.is_trader) && !blocked && <Link prefetch={false} href="/dashboard">Мой кабинет</Link>}
+              <NavLinks items={[
+                ...(admin ? [["/admin", "Группа"], ["/admin/summary", "Сводка"], ["/admin/teams", "Команды"], ["/admin/rules", "Правила"]] as [string, string][] : []),
+                ...((!admin || profile?.is_trader) && !blocked ? [["/dashboard", "Мой кабинет"]] as [string, string][] : []),
+              ]} />
+            </nav>
+          )}
+          {user && (
+            <div className="tools">
               {admin && <NotificationBell url={supabaseUrl()} anon={anonKey()} />}
               <ThemeToggle />
               <form action={signOut}><button className="signout" type="submit">Выйти</button></form>
-            </nav>
+            </div>
           )}
           {!user && <span style={{ marginLeft: "auto" }}><ThemeToggle /></span>}
         </div></header>

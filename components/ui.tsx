@@ -31,7 +31,7 @@ export function EquityChart({ days, target, max, h = 220 }: { days: Day[]; targe
   const every = Math.ceil(days.length / 6);
   const L = days[days.length - 1];
   return (
-    <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Кривая результата фазы, %">
+    <div className="chartwrap"><svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Кривая результата фазы, %">
       {grid.map(g => (
         <g key={g}><line x1={pl} x2={W - pr} y1={y(g)} y2={y(g)} stroke="var(--line)" strokeWidth={g === 0 ? 1.2 : 0.6} />
           <text x={pl - 6} y={y(g) + 3} textAnchor="end">{g > 0 ? "+" : ""}{g}%</text></g>
@@ -46,7 +46,7 @@ export function EquityChart({ days, target, max, h = 220 }: { days: Day[]; targe
       {days.map((d, i) => d.breach ? <circle key={i} cx={x(i)} cy={y(Number(d.total_pct))} r={5} fill="none" stroke="var(--red)" strokeWidth={2} /> : null)}
       <circle cx={x(days.length - 1)} cy={y(Number(L.total_pct))} r={4} fill={L.breach ? "var(--red)" : "var(--hive)"} stroke="var(--surface)" strokeWidth={2} />
       {days.map((d, i) => ((i % every === 0 && days.length - 1 - i >= every / 2) || i === days.length - 1) ? <text key={"x" + i} x={x(i)} y={H - 6} textAnchor="middle">{fmtD(d.day)}</text> : null)}
-    </svg>
+    </svg></div>
   );
 }
 
@@ -59,7 +59,7 @@ export function TempChart({ rows }: { rows: { day: string; red: number; yellow: 
   const ticks: number[] = []; for (let v = 0; v <= top; v += st) ticks.push(v);
   const every = Math.ceil(n / 7);
   return (
-    <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Светофор группы по дням">
+    <div className="chartwrap"><svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Светофор группы по дням">
       {ticks.map(v => <g key={v}><line x1={pl} x2={W - pr} y1={y(v)} y2={y(v)} stroke="var(--line)" strokeWidth={0.6} /><text x={pl - 5} y={y(v) + 3} textAnchor="end">{v}</text></g>)}
       {rows.map((c, i) => {
         const x0 = pl + i * bw + bw * 0.18, w = bw * 0.64; let acc = 0;
@@ -73,7 +73,7 @@ export function TempChart({ rows }: { rows: { day: string; red: number; yellow: 
           </g>
         );
       })}
-    </svg>
+    </svg></div>
   );
 }
 
@@ -120,7 +120,7 @@ export function GroupChart({ rows, from, to }: { rows: { day: string; pnl: numbe
   const last = rows[n - 1];
   const usdS = (v: number) => (v < 0 ? "−$" : "+$") + Math.abs(Math.round(v)).toLocaleString("en-US");
   return (
-    <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Общий результат группы по дням">
+    <div className="chartwrap"><svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Общий результат группы по дням">
       {si >= 0 && ei >= si && <rect x={pl + si * step} y={top} width={(ei - si + 1) * step} height={bot - top} fill="var(--gold)" opacity={0.08} />}
       {ticks.map(t => <g key={t}><line x1={pl} x2={W - pr} y1={y(t)} y2={y(t)} stroke="var(--line)" strokeWidth={t === 0 ? 1.2 : 0.6} /><text x={pl - 6} y={y(t) + 3} textAnchor="end">{t > 0 ? "+" : ""}{t.toFixed(tick < 0.1 ? 2 : tick < 1 ? 1 : 0)}%</text></g>)}
       <path d={area} fill="var(--gold)" opacity={0.1} />
@@ -135,7 +135,7 @@ export function GroupChart({ rows, from, to }: { rows: { day: string; pnl: numbe
         return <rect key={r.day} x={cx(i) - step * 0.32} y={r.pnl >= 0 ? b0 - h : b0} width={step * 0.64} height={Math.max(h, r.pnl ? 1 : 0)} fill={r.pnl >= 0 ? "var(--green)" : "var(--red)"} opacity={si < 0 || inSel(i) ? 0.95 : 0.4}><title>{`${fmtD(r.day)}: ${usdS(r.pnl)}`}</title></rect>;
       })}
       {rows.map((r, i) => ((i % every === 0 && n - 1 - i >= every / 2) || i === n - 1) ? <text key={"x" + r.day} x={cx(i)} y={H - 6} textAnchor="middle">{fmtD(r.day)}</text> : null)}
-    </svg>
+    </svg></div>
   );
 }
 

@@ -49,10 +49,10 @@ export default async function RulesPage({ searchParams }: { searchParams: { save
         </div>
         <form action={saveRules} className="tgcfg">
           <input type="hidden" name="tgForm" value="1" />
-          <label className="chk"><input type="checkbox" name="tg_events" defaultChecked={R.tg?.events} /> Трейдеру — события по счёту: цель фазы, счёт закрыт, красные флаги (близко к лимиту)</label>
-          <label className="chk"><input type="checkbox" name="tg_journal" defaultChecked={R.tg?.journal} /> Трейдеру — напоминание о дневнике, если торговал, а дневник за день пуст, в <input name="tg_journalHour" type="number" min="0" max="23" defaultValue={R.tg?.journalHour} aria-label="Час напоминания" />:00</label>
-          <label className="chk"><input type="checkbox" name="tg_summary" defaultChecked={R.tg?.summary} /> Всем — итоги дня группы и своё место, в <input name="tg_summaryHour" type="number" min="0" max="23" defaultValue={R.tg?.summaryHour} aria-label="Час итогов" />:00</label>
-          <label className="chk"><input type="checkbox" name="tg_bell" defaultChecked={R.tg?.bell} /> Админам — копии колокольчика: новый трейдер, подключил счёт, просит удалить, цель, закрыт</label>
+          <label className="chk"><input type="checkbox" name="tg_events" defaultChecked={R.tg?.events} /><span>Трейдеру — события по счёту: цель фазы, счёт закрыт, красные флаги (близко к лимиту)</span></label>
+          <label className="chk"><input type="checkbox" name="tg_journal" defaultChecked={R.tg?.journal} /><span>Трейдеру — напоминание о дневнике, если торговал, а дневник за день пуст, в <input name="tg_journalHour" type="number" min="0" max="23" defaultValue={R.tg?.journalHour} aria-label="Час напоминания" />:00</span></label>
+          <label className="chk"><input type="checkbox" name="tg_summary" defaultChecked={R.tg?.summary} /><span>Всем — итоги дня группы и своё место, в <input name="tg_summaryHour" type="number" min="0" max="23" defaultValue={R.tg?.summaryHour} aria-label="Час итогов" />:00</span></label>
+          <label className="chk"><input type="checkbox" name="tg_bell" defaultChecked={R.tg?.bell} /><span>Админам — копии колокольчика: новый трейдер, подключил счёт, просит удалить, цель, закрыт</span></label>
           <div><button className="btn" type="submit">Сохранить</button> <span className="fine">Время — по часовому поясу торгового дня ({R.tz}). Сообщения уходят с синхронизацией, с точностью до 10 минут.</span></div>
         </form>
       </section>

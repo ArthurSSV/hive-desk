@@ -549,3 +549,93 @@ th[aria-sort]{color:var(--gold)}
 .tgalt .or::before,.tgalt .or::after{content:"";flex:1;border-top:1px solid var(--line2)}
 .tglogin{min-height:40px;display:flex;justify-content:center}
 .tgalt .fine{margin:0}
+
+/* Шапка: инструменты отдельно от разделов; на телефоне разделы — прокручиваемая строка под логотипом */
+header.top .tools{display:flex;align-items:center;gap:6px}
+header.top .tools .bell{margin-left:0}
+header.top .tools .signout{margin-left:2px}
+@media (max-width:900px){
+  header.top .wrap{gap:10px 12px;padding-block:10px}
+  header.top .brand{order:1;font-size:15px;gap:8px}
+  header.top .tools{order:2;margin-left:auto}
+  header.top .guide{order:3}
+  header.top .fxpill{order:4}
+  nav.tabs{order:5;flex:1 0 100%;margin:0 -16px;padding:0 16px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;gap:4px}
+  nav.tabs::-webkit-scrollbar{display:none}
+  nav.tabs a{white-space:nowrap;padding:8px 12px;border:1px solid var(--line);background:var(--surface);border-radius:999px;font-size:13px}
+  nav.tabs a[aria-current=page]{border-color:var(--gold);color:var(--gold)}
+}
+@media (max-width:420px){
+  header.top .brand .bx{display:none}
+  header.top .brand svg{width:20px;height:24px}
+  .signout{padding:6px 10px}
+}
+nav.tabs a[aria-current=page]{color:var(--gold)}
+
+/* Таблица «Все трейдеры» на телефоне — карточки */
+@media (max-width:700px){
+  table.cards,table.cards tbody{display:block;width:100%}
+  table.cards thead{display:none}
+  .tablewrap:has(table.cards){overflow:visible;margin:0;padding:0}
+  table.cards tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px;padding:12px;margin-bottom:10px;border:1px solid var(--line);border-radius:12px;background:var(--surface2)}
+  table.cards tr.dead{opacity:.6}
+  table.cards td{display:block;border:0!important;padding:0!important;text-align:left!important;white-space:normal;min-width:0}
+  table.cards td::before{content:attr(data-l);display:block;font:600 10.5px/1.3 var(--f-body);color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px}
+  table.cards td.who{grid-column:1 / span 2;order:-2}
+  table.cards td.who::before,table.cards td:first-child::before{display:none}
+  table.cards td:first-child{order:-1;justify-self:end;align-self:start}
+  table.cards td[data-l="Причины"]{grid-column:1 / -1}
+  table.cards td[data-l="Причины"] .flagtxt{white-space:normal;max-width:none}
+  table.cards td[colspan]{grid-column:1 / -1}
+  table.cards td[colspan]::before{display:none}
+  table.cards .mini{display:block;margin:4px 0 0;width:100%}
+}
+@media (max-width:900px){header.top{position:relative;top:0}}
+
+/* Графики на телефоне: не сжимаем подписи до нечитаемых, а даём прокрутить; прокрутка стартует с последних дней */
+.chartwrap{min-width:0}
+@media (max-width:640px){
+  .chartwrap{overflow-x:auto;direction:rtl;margin:0 -20px;padding:0 20px;scrollbar-width:thin}
+  .chartwrap>svg.chart{direction:ltr;min-width:600px}
+}
+@media print{.chartwrap{overflow:visible;margin:0;padding:0}.chartwrap>svg.chart{min-width:0}}
+@media (max-width:700px){.daysbox{max-height:none!important;overflow-y:visible!important}.alerts{max-height:none}}
+@media (max-width:700px){
+  .head>div{min-width:0}
+  .headtools{justify-content:flex-start!important;width:100%}
+  .ctabs{mask-image:linear-gradient(90deg,#000 82%,transparent);-webkit-mask-image:linear-gradient(90deg,#000 82%,transparent)}
+  .seg2{max-width:100%;overflow-x:auto}
+}
+.tgcfg .chk{display:grid!important;grid-template-columns:20px minmax(0,1fr);gap:10px;align-items:start}
+.tgcfg .chk input[type=checkbox]{margin:1px 0 0}
+.tgcfg .chk span{line-height:1.5}
+.tgcfg .chk{font-size:14px;color:var(--fg)}
+
+/* История сделок на телефоне — карточка на сделку */
+@media (max-width:700px){
+  table.dcards,table.dcards tbody{display:block;width:100%}
+  table.dcards thead{display:none}
+  .tablewrap:has(table.dcards){overflow:visible;margin:0;padding:0}
+  table.dcards tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 10px;padding:11px 12px;margin-bottom:8px;border:1px solid var(--line);border-radius:12px;background:var(--surface2)}
+  table.dcards tr.multi{border-left:3px solid var(--gold)}
+  table.dcards td{display:block;border:0!important;padding:0!important;text-align:left!important;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  table.dcards td::before{content:attr(data-l);display:block;font:600 10.5px/1.3 var(--f-body);color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:1px}
+  table.dcards td[data-l="Счёт"]{display:none}
+  table.dcards td[data-l="Символ"]{order:-3;font-size:15px}
+  table.dcards td[data-l="Сторона"]{order:-2}
+  table.dcards td[data-l="Прибыль"]{order:-1;text-align:right!important;font-size:15px;font-weight:700}
+  table.dcards td[data-l="Символ"]::before,table.dcards td[data-l="Сторона"]::before,table.dcards td[data-l="Прибыль"]::before{display:none}
+  table.dcards td[data-l="Сторона"]{align-self:center}
+  table.dcards td[data-l="%"]{text-align:right!important}
+  table.dcards td[colspan]{grid-column:1 / -1;white-space:normal}
+  table.dcards td[colspan]::before{display:none}
+}
+@media (max-width:700px){
+  table.dcards td[data-l="Позиция"]{order:1}
+  table.dcards td[data-l="Лот"]{order:2}
+  table.dcards td[data-l="%"]{order:3}
+  table.dcards td[data-l="Вход"]{order:4}
+  table.dcards td[data-l="Выход"]{order:5}
+  table.dcards td[data-l="Открыта"]{order:6;grid-column:1}
+  table.dcards td[data-l="Закрыта"]{order:7;grid-column:2 / span 2}
+}

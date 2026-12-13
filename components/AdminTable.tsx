@@ -37,7 +37,7 @@ export default function AdminTable({ rows, max, redDD, minDays, teams = [] }: { 
           {teams.length > 0 && <select id="ftm" value={tm} onChange={e => setTm(e.target.value)} aria-label="Команда"><option value="all">Все команды</option>{teams.map(t => <option key={t} value={t}>{t}</option>)}<option value="">Без команды</option></select>}
           <select id="flv" value={lv} onChange={e => setLv(e.target.value)} aria-label="Светофор"><option value="all">Любой светофор</option>{LV.map(k => <option key={k} value={k}>{LEVEL_LABEL[k]}</option>)}</select>
         </div></div>
-      <div className="tablewrap"><table><thead><tr>{cols.map(([k, l, n]) => (
+      <div className="tablewrap"><table className="cards"><thead><tr>{cols.map(([k, l, n]) => (
         <th key={l} className={n ? "n" : undefined} aria-sort={sort.k === k ? (sort.d > 0 ? "ascending" : "descending") : undefined}
           onClick={k ? () => setSort(s => ({ k, d: s.k === k ? -s.d : k === "name" ? 1 : -1 })) : undefined}>{l}</th>))}</tr></thead>
         <tbody>{list.map(r => {
@@ -47,17 +47,17 @@ export default function AdminTable({ rows, max, redDD, minDays, teams = [] }: { 
           const noAcc = r.phase == null;
           return (
             <tr key={r.id} className={r.status === "failed" ? "dead" : undefined} tabIndex={0} onClick={() => open(r.id)} onKeyDown={e => e.key === "Enter" && open(r.id)}>
-              <td><span className={`pill l-${r.level}`}><span className="dot" />{LEVEL_LABEL[r.level]}</span></td>
-              <td className="who"><b>{r.name || "Без имени"}{r.fresh && <> <span className="st p2">новый</span></>}{r.isAdmin && <> <span className="st">админ</span></>}</b><span>{r.team ? `${r.team} · ` : ""}{r.email}{r.tg && <> · <a className="tglink" href={`https://t.me/${r.tg.replace(/^@/, "")}`} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} title={r.tgBot ? "Бот подключён" : "Бот не подключён"}>{r.tg}{r.tgBot ? " ✓" : ""}</a></>}</span></td>
-              <td className="n">{r.size ? "$" + Math.round(r.size).toLocaleString("en-US") : "—"}{r.unconfirmed && <span title="Баланс не подтверждён админом" style={{ color: "var(--amber)", marginLeft: 4 }}>⚠</span>}</td>
-              <td>{noAcc ? <span className="fine">нет счёта</span> : <span className={`st ${r.status === "failed" ? "failed" : r.phase === 3 ? "funded" : r.phase === 2 ? "p2" : "p1"}`}>{r.status === "failed" ? "Дохлик" : PHASE_LABEL[r.phase!]}{r.status === "passed" ? " ✓" : ""}</span>}</td>
-              <td className={`n ${cls(r.total)}`}>{noAcc ? "—" : <>{sg(r.total)}%{r.target ? <span className="mini"><i style={{ width: `${prog}%`, background: "var(--hive)" }} /></span> : null}</>}</td>
-              <td className={`n ${cls(r.today)}`}>{noAcc || r.status === "failed" ? "—" : `${sg(r.today)}%`}</td>
-              <td className="n">{noAcc ? "—" : <>{r.maxDD.toFixed(1)}%<span className="mini"><i style={{ width: `${Math.min(100, (r.maxDD / max) * 100)}%`, background: ddCol }} /></span></>}</td>
-              <td className="n">{r.days}{r.target ? <span className="fine">/{minDays}</span> : null}</td>
-              <td className={`n ${over ? "neg" : ""}`}>{r.trades}<span className="fine"> / {r.avgTrades.toFixed(0)}</span></td>
-              <td className="n">{r.mood ?? "—"}</td>
-              <td><span className="flagtxt" title={r.flags}>{r.flags || "—"}</span></td>
+              <td data-l="Светофор"><span className={`pill l-${r.level}`}><span className="dot" />{LEVEL_LABEL[r.level]}</span></td>
+              <td data-l="Трейдер" className="who"><b>{r.name || "Без имени"}{r.fresh && <> <span className="st p2">новый</span></>}{r.isAdmin && <> <span className="st">админ</span></>}</b><span>{r.team ? `${r.team} · ` : ""}{r.email}{r.tg && <> · <a className="tglink" href={`https://t.me/${r.tg.replace(/^@/, "")}`} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} title={r.tgBot ? "Бот подключён" : "Бот не подключён"}>{r.tg}{r.tgBot ? " ✓" : ""}</a></>}</span></td>
+              <td data-l="Счёт" className="n">{r.size ? "$" + Math.round(r.size).toLocaleString("en-US") : "—"}{r.unconfirmed && <span title="Баланс не подтверждён админом" style={{ color: "var(--amber)", marginLeft: 4 }}>⚠</span>}</td>
+              <td data-l="Статус">{noAcc ? <span className="fine">нет счёта</span> : <span className={`st ${r.status === "failed" ? "failed" : r.phase === 3 ? "funded" : r.phase === 2 ? "p2" : "p1"}`}>{r.status === "failed" ? "Дохлик" : PHASE_LABEL[r.phase!]}{r.status === "passed" ? " ✓" : ""}</span>}</td>
+              <td data-l="P&L фазы" className={`n ${cls(r.total)}`}>{noAcc ? "—" : <>{sg(r.total)}%{r.target ? <span className="mini"><i style={{ width: `${prog}%`, background: "var(--hive)" }} /></span> : null}</>}</td>
+              <td data-l="Сегодня" className={`n ${cls(r.today)}`}>{noAcc || r.status === "failed" ? "—" : `${sg(r.today)}%`}</td>
+              <td data-l="Макс. DD" className="n">{noAcc ? "—" : <>{r.maxDD.toFixed(1)}%<span className="mini"><i style={{ width: `${Math.min(100, (r.maxDD / max) * 100)}%`, background: ddCol }} /></span></>}</td>
+              <td data-l="Прибыльн. дни" className="n">{r.days}{r.target ? <span className="fine">/{minDays}</span> : null}</td>
+              <td data-l="Сделки / норма" className={`n ${over ? "neg" : ""}`}>{r.trades}<span className="fine"> / {r.avgTrades.toFixed(0)}</span></td>
+              <td data-l="Настр." className="n">{r.mood ?? "—"}</td>
+              <td data-l="Причины"><span className="flagtxt" title={r.flags}>{r.flags || "—"}</span></td>
             </tr>);
         })}
           {!list.length && <tr><td colSpan={11} className="fine">Никого не найдено.</td></tr>}</tbody></table></div>
