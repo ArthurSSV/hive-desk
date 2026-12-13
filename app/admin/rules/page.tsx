@@ -1,6 +1,8 @@
 import { requireAdmin } from "@/lib/supabase";
 import { rulesOf } from "@/lib/data";
-import { saveInvite, saveRules, setSelfTrader, guideSaveText } from "@/app/actions";
+import { saveInvite, saveRules, setSelfTrader, guideSaveText, tgSetup, tgTest } from "@/app/actions";
+import TelegramPanel from "@/components/TelegramPanel";
+import { tgReady } from "@/lib/telegram";
 import GuideUpload from "@/components/GuideUpload";
 import { GUIDE_BUCKET } from "@/lib/rules";
 import { supabaseUrl, anonKey } from "@/lib/env";
@@ -20,7 +22,16 @@ const FLAGS: F[] = [["redDaily", "Флаг: убыток за день от, %",
 
 const field = (R: any) => ([k, l, step, min]: F) => <label key={k} htmlFor={`r-${k}`}>{l}<input id={`r-${k}`} name={k} type="number" step={step} min={min} defaultValue={R[k]} /></label>;
 
-export default async function RulesPage({ searchParams }: { searchParams: { saved?: string } }) {
+const TGN: Record<string, [string, string]> = {
+  ready: ["l-green", "Бот подключён: вебхук стоит на этом сайте. Теперь каждый может нажать «Подключить Telegram»."],
+  notoken: ["l-red", "На сервере нет TELEGRAM_BOT_TOKEN. Добавьте его в Render → Environment и повторите."],
+  badtoken: ["l-red", "Telegram не принял токен. Проверьте TELEGRAM_BOT_TOKEN."],
+  webhook: ["l-red", "Telegram не принял адрес вебхука. Откройте «Правила» на адресе Render (https://…onrender.com) и нажмите ещё раз."],
+  sent: ["l-green", "Проверочное сообщение отправлено — посмотрите в Telegram."],
+  nochat: ["l-yellow", "Сначала подключите свой Telegram ниже, потом нажмите «Проверить»."],
+};
+
+export default async function RulesPage({ searchParams }: { searchParams: { saved?: string; tg?: string } }) {
   const { sb, profile } = await requireAdmin();
   const R: any = await rulesOf(sb);
   const { data: st } = await sb.from("settings").select("invite_code").eq("id", 1).single();
@@ -28,6 +39,24 @@ export default async function RulesPage({ searchParams }: { searchParams: { save
   return (
     <>
       <div className="head"><div><h1>Правила и пороги</h1><p className="sub">Зоны светофора применяются сразу после сохранения. Параметры челленджа пересчитаются при следующей синхронизации (до 15 минут).</p></div></div>
+      <section className="panel" id="tg">
+        <div className="ph"><h2>Telegram-бот</h2>{R.tg?.bot && tgReady() ? <span className="pill l-green"><span className="dot" />@{R.tg.bot}</span> : <span className="pill l-none"><span className="dot" />Не подключён</span>}</div>
+        {searchParams.tg && TGN[searchParams.tg] && <div className={`w ${TGN[searchParams.tg][0]} notice`} style={{ marginBottom: 10 }}>{TGN[searchParams.tg][1]}</div>}
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 14 }}>
+          <form action={tgSetup}><button className={R.tg?.bot ? "btn ghost" : "btn"} type="submit">{R.tg?.bot ? "Переподключить вебхук" : "Подключить бота"}</button></form>
+          {R.tg?.bot && <form action={tgTest}><button className="btn ghost" type="submit">Проверить: написать мне</button></form>}
+          <span className="fine">Бот берётся из TELEGRAM_BOT_TOKEN на сервере (тот же, что шлёт сигналы в общий чат). Кнопку нажимают один раз — на том сайте, где работают трейдеры.</span>
+        </div>
+        <form action={saveRules} className="tgcfg">
+          <input type="hidden" name="tgForm" value="1" />
+          <label className="chk"><input type="checkbox" name="tg_events" defaultChecked={R.tg?.events} /> Трейдеру — события по счёту: цель фазы, счёт закрыт, красные флаги (близко к лимиту)</label>
+          <label className="chk"><input type="checkbox" name="tg_journal" defaultChecked={R.tg?.journal} /> Трейдеру — напоминание о дневнике, если торговал, а дневник за день пуст, в <input name="tg_journalHour" type="number" min="0" max="23" defaultValue={R.tg?.journalHour} aria-label="Час напоминания" />:00</label>
+          <label className="chk"><input type="checkbox" name="tg_summary" defaultChecked={R.tg?.summary} /> Всем — итоги дня группы и своё место, в <input name="tg_summaryHour" type="number" min="0" max="23" defaultValue={R.tg?.summaryHour} aria-label="Час итогов" />:00</label>
+          <label className="chk"><input type="checkbox" name="tg_bell" defaultChecked={R.tg?.bell} /> Админам — копии колокольчика: новый трейдер, подключил счёт, просит удалить, цель, закрыт</label>
+          <div><button className="btn" type="submit">Сохранить</button> <span className="fine">Время — по часовому поясу торгового дня ({R.tz}). Сообщения уходят с синхронизацией, с точностью до 10 минут.</span></div>
+        </form>
+      </section>
+      <TelegramPanel p={profile} botReady={tgReady() && !!R.tg?.bot} back="/admin/rules" note={searchParams.tg && !TGN[searchParams.tg] ? searchParams.tg : undefined} events="копии колокольчика и итоги дня группы" />
       <section className="panel">
         <div className="ph"><h2>Я тоже трейдер</h2>{profile.is_trader ? <span className="pill l-green"><span className="dot" />Включено</span> : <span className="pill l-none"><span className="dot" />Выключено</span>}</div>
         <form action={setSelfTrader} style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>

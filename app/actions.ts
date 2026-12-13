@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { requireAdmin, requireUser, serviceClient, userClient, hasLeft } from "@/lib/supabase";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseUrl, anonKey, appUrl } from "@/lib/env";
@@ -8,6 +9,8 @@ import { dayKey, journalDays } from "@/lib/engine";
 import { loadRules, recompute } from "@/lib/sync";
 import { normalizeRules, GUIDE_BUCKET } from "@/lib/rules";
 import { dispatchSync, requestSync } from "@/lib/dispatch";
+import { normTg, tgApi, tgReady, tgSecret, tgSendTo } from "@/lib/telegram";
+import { randomBytes } from "crypto";
 
 export async function signOut() {
   await userClient().auth.signOut();
@@ -97,6 +100,13 @@ export async function saveRules(fd: FormData) {
   if (next.zoneRed > next.zoneYellow) [next.zoneRed, next.zoneYellow] = [next.zoneYellow, next.zoneRed];
   revalidatePath("/admin"); revalidatePath("/dashboard");
   const tz = String(fd.get("tz") || "").trim(); if (tz) { try { new Intl.DateTimeFormat("en", { timeZone: tz }); next.tz = tz; } catch {} }
+  // Telegram-бот: что присылать и в какой час (по часовому поясу торгового дня)
+  if (fd.has("tgForm")) {
+    const tg: any = { ...(cur.tg || {}) };
+    for (const k of ["journal", "summary", "events", "bell"]) tg[k] = fd.get("tg_" + k) === "on";
+    for (const k of ["journalHour", "summaryHour"]) { const v = Math.round(Number(fd.get("tg_" + k))); if (v >= 0 && v <= 23) tg[k] = v; }
+    next.tg = tg;
+  }
   if (fd.has("groupStart")) { const gs = String(fd.get("groupStart") || "").trim(); next.groupStart = /^\d{4}-\d{2}-\d{2}$/.test(gs) ? gs : null; }
   await sb.from("settings").update({ rules: normalizeRules(next) }).eq("id", 1);
   revalidatePath("/admin/rules");
@@ -292,4 +302,62 @@ export async function clearLeft(fd: FormData) {
   try { await requestSync(serviceClient(), user); } catch { /* догонит крон */ }
   revalidatePath("/admin"); revalidatePath("/admin/summary"); revalidatePath(`/admin/trader/${user}`);
   redirect(`/admin/trader/${user}?ok=back`);
+}
+
+// ---------- Telegram (миграция 018) ----------
+/** Ник Telegram: трейдер сам (из кабинета) или админ (на странице трейдера). */
+export async function saveTelegram(fd: FormData) {
+  const { sb, profile } = await requireUser();
+  const user = String(fd.get("user") || profile.id), back = String(fd.get("back") || "/dashboard");
+  const tg = normTg(fd.get("telegram"));
+  const to = (q: string) => redirect(back + (back.includes("?") ? "&" : "?") + q);
+  if (!tg) to("tg=bad");
+  if (user !== profile.id && profile.role !== "admin") redirect("/dashboard");
+  const { error } = user === profile.id ? await sb.from("profiles").update({ telegram: tg }).eq("id", user) : await serviceClient().from("profiles").update({ telegram: tg }).eq("id", user);
+  if (error) to("tg=migrate");
+  revalidatePath(back.split("?")[0]);
+  to("tg=saved");
+}
+
+/** «Подключить Telegram»: одноразовый код и переход в бота. */
+export async function tgLink() {
+  const { profile } = await requireUser();
+  const svc = serviceClient();
+  const R = await loadRules(svc);
+  if (!tgReady() || !R.tg?.bot) redirect(`${profile.role === "admin" ? "/admin/rules" : "/dashboard"}?tg=nobot`);
+  const code = randomBytes(12).toString("hex");
+  const { error } = await svc.from("profiles").update({ tg_code: code }).eq("id", profile.id);
+  if (error) redirect(`${profile.role === "admin" ? "/admin/rules" : "/dashboard"}?tg=migrate`);
+  redirect(`https://t.me/${R.tg!.bot}?start=${code}`);
+}
+
+export async function tgUnlink(fd: FormData) {
+  const { profile } = await requireUser();
+  const back = String(fd.get("back") || "/dashboard");
+  await serviceClient().from("profiles").update({ tg_chat_id: null, tg_code: null }).eq("id", profile.id);
+  revalidatePath(back);
+  redirect(back + "?tg=off");
+}
+
+/** Админ: проверить токен, запомнить имя бота и поставить вебхук на текущий сайт. */
+export async function tgSetup() {
+  const { sb } = await requireAdmin();
+  if (!tgReady()) redirect("/admin/rules?tg=notoken");
+  const me = await tgApi("getMe", {});
+  if (!me?.ok) redirect("/admin/rules?tg=badtoken");
+  const h = headers(), origin = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || `${h.get("x-forwarded-proto") || "https"}://${h.get("x-forwarded-host") || h.get("host")}`;
+  const wh = await tgApi("setWebhook", { url: `${origin}/api/telegram`, secret_token: tgSecret(), allowed_updates: ["message"], drop_pending_updates: true });
+  if (!wh?.ok) redirect("/admin/rules?tg=webhook");
+  await tgApi("setMyCommands", { commands: [{ command: "start", description: "Подключить уведомления" }, { command: "stop", description: "Отключить уведомления" }] });
+  const cur = await loadRules(sb);
+  await sb.from("settings").update({ rules: normalizeRules({ ...cur, tg: { ...(cur.tg as any), bot: me.result.username } }) }).eq("id", 1);
+  revalidatePath("/admin/rules");
+  redirect("/admin/rules?tg=ready");
+}
+
+export async function tgTest() {
+  const { profile } = await requireAdmin();
+  const { data: p } = await serviceClient().from("profiles").select("*").eq("id", profile.id).single();
+  const ok = await tgSendTo((p as any)?.tg_chat_id, "Проверка: бот «Матрёшки» пишет вам. Всё работает ✅");
+  redirect(`/admin/rules?tg=${ok ? "sent" : "nochat"}`);
 }

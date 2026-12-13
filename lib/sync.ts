@@ -4,7 +4,8 @@ import { CTraderConnection, mapDeal, refreshToken, accessOf } from "./ctrader";
 import { computeAccount, dayKey } from "./engine";
 import { buildPositions, chartWindow, minEquityByDay, type RawDeal } from "./equity";
 import { normalizeRules, PHASE_LABEL, type Rules } from "./rules";
-import { sendTelegram } from "./telegram";
+import { sendTelegram, tgSendTo, appUrl } from "./telegram";
+import { tgTick } from "./tgnotify";
 
 type Account = {
   id: number; user_id: string; ctid_trader_account_id: number; is_live: boolean; phase: number;
@@ -293,24 +294,34 @@ export async function recompute(sb: SupabaseClient, acc: Account, rules: Rules, 
   return { res, today, wasStatus: acc.status };
 }
 
-async function notify(sb: SupabaseClient, acc: Account, out: Awaited<ReturnType<typeof recompute>>) {
+async function notify(sb: SupabaseClient, acc: Account, out: Awaited<ReturnType<typeof recompute>>, rules?: Rules) {
   const last = out.res.days[out.res.days.length - 1];
   if (!last) return;
-  const { data: p } = await sb.from("profiles").select("name").eq("id", acc.user_id).single();
+  const { data: p } = await sb.from("profiles").select("*").eq("id", acc.user_id).single();
   const who = `${p?.name || "Трейдер"} · ${PHASE_LABEL[acc.phase]}`;
-  const events: { level: string; text: string }[] = [];
+  // mine — то же событие лично трейдеру (если он подключил бота)
+  const events: { level: string; text: string; mine?: string }[] = [];
+  const sg = (v: number) => `${v > 0 ? "+" : ""}${v}%`;
   if (out.res.status !== out.wasStatus && out.res.status !== "active")
-    events.push({ level: out.res.status, text: out.res.status === "failed" ? `⛔ ${who}: счёт закрыт (${last.flags[0]?.t || "лимит"})` : `✅ ${who}: цель фазы выполнена` });
+    events.push(out.res.status === "failed"
+      ? { level: "failed", text: `⛔ ${who}: счёт закрыт (${last.flags[0]?.t || "лимит"})`, mine: `⛔ Ваш счёт (${PHASE_LABEL[acc.phase]}) закрыт: ${last.flags[0]?.t || "сработал лимит"}.
+Напишите куратору — разберём, что пошло не так.` }
+      : { level: "passed", text: `✅ ${who}: цель фазы выполнена`, mine: `✅ Поздравляем! Цель ${PHASE_LABEL[acc.phase]} выполнена: ${sg(last.total_pct)}.
+Когда получите новый счёт, подключите его в кабинете.` });
   const prev = out.res.days[out.res.days.length - 2];
   const ICON: Record<string, string> = { red: "🔴 Буксир", yellow: "🟡 Предупреждение", green: "🟢 Цель близко" };
   if (last.day === out.today && ICON[last.level] && last.level !== prev?.level)
-    events.push({ level: "zone-" + last.level, text: `${ICON[last.level]} · ${who}\nРезультат фазы ${last.total_pct > 0 ? "+" : ""}${last.total_pct}%${last.flags.length ? "\n" + last.flags.map(f => "• " + f.t).join("\n") : ""}` });
+    events.push({ level: "zone-" + last.level, text: `${ICON[last.level]} · ${who}\nРезультат фазы ${last.total_pct > 0 ? "+" : ""}${last.total_pct}%${last.flags.length ? "\n" + last.flags.map(f => "• " + f.t).join("\n") : ""}`,
+      mine: `${ICON[last.level]}: результат фазы ${sg(last.total_pct)}.${last.level === "red" ? "\nСтоп. Не торгуйте до разговора с куратором." : last.level === "yellow" ? "\nСнизьте риск и перечитайте свою методичку." : "\nЦель близко — не рискуйте лишним."}` });
   const redFlags = last.flags.filter(f => f.lv === "red");
   if (last.day === out.today && redFlags.length)
-    events.push({ level: "flags", text: `⚠️ ${who}\n${redFlags.map(f => "• " + f.t).join("\n")}` });
+    events.push({ level: "flags", text: `⚠️ ${who}\n${redFlags.map(f => "• " + f.t).join("\n")}`, mine: `⚠️ Внимание по вашему счёту:\n${redFlags.map(f => "• " + f.t).join("\n")}\nДневной лимит — ${rules?.daily ?? 5}%. Остановитесь на сегодня.` });
+  const personal = !!(rules?.tg?.events && (p as any)?.tg_chat_id && !(p as any)?.left_at);
   for (const e of events) {
     const { error } = await sb.from("alerts_sent").insert({ account_id: acc.id, day: last.day, level: e.level });
-    if (!error) await sendTelegram(e.text); // уже отправленное за этот день — пропускаем
+    if (error) continue; // уже отправленное за этот день — пропускаем
+    await sendTelegram(e.text);
+    if (personal && e.mine) await tgSendTo((p as any).tg_chat_id, `${e.mine}\n\n${appUrl()}/dashboard`);
   }
 }
 
@@ -354,7 +365,7 @@ export async function syncAll(sb: SupabaseClient, opts: { userId?: string; log?:
       if (acc.status === "active" || initial == null) ({ initial, changed } = await pullDeals(sb, acc, full, rules.tz, state.get(acc.id), state.size ? id => touched.push(id) : undefined));
       if (!changed) { ok++; log(`=   ${acc.ctid_trader_account_id} без изменений`); return; }
       const out = await recompute(sb, acc, rules, Number(initial), !full);
-      await notify(sb, acc, out);
+      await notify(sb, acc, out, rules);
       const L = out.res.days[out.res.days.length - 1];
       ok++; log(`ok  ${acc.ctid_trader_account_id} ${out.res.status} ${out.res.days.length}d total=${L?.total_pct ?? 0}% dd=${L?.dd_pct ?? 0}% start=${initial}`);
     } catch (e: any) {
@@ -373,6 +384,8 @@ export async function syncAll(sb: SupabaseClient, opts: { userId?: string; log?:
   if (touched.length) await sb.from("ctrader_accounts").update({ last_synced_at: new Date().toISOString(), sync_error: null }).in("id", touched);
   tokenCache = null;
   if (full && (!opts.budgetMs || Date.now() - t0 < opts.budgetMs)) await syncChain(sb, log).catch(e => log("chain: " + e.message));
+  // Telegram: копии колокольчика, напоминание о дневнике, итоги дня (только общий запуск, не кнопка одного трейдера)
+  if (!opts.userId) await tgTick(sb, rules, log).catch(e => log("tg: " + e.message));
   return { ok, failed, skipped };
 }
 

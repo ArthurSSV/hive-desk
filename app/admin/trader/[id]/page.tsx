@@ -6,7 +6,7 @@ import { dayKey } from "@/lib/engine";
 import TraderView from "@/components/TraderView";
 import ConfirmRemove from "@/components/ConfirmRemove";
 import SyncButton from "@/components/SyncButton";
-import { adminAccountAction, confirmAccount, sendPasswordReset, syncUser, setLeft, clearLeft } from "@/app/actions";
+import { adminAccountAction, confirmAccount, sendPasswordReset, syncUser, setLeft, clearLeft, saveTelegram } from "@/app/actions";
 import ConfirmButton from "@/components/ConfirmButton";
 import { PHASE_LABEL } from "@/lib/rules";
 import { usd } from "@/components/ui";
@@ -14,7 +14,7 @@ import { viewerTz } from "@/lib/tz";
 
 export const dynamic = "force-dynamic";
 
-export default async function TraderCard({ params, searchParams }: { params: { id: string }; searchParams: { ok?: string; e?: string } }) {
+export default async function TraderCard({ params, searchParams }: { params: { id: string }; searchParams: { ok?: string; e?: string; tg?: string } }) {
   const { sb } = await requireAdmin();
   const b = await traderBundle(sb, params.id, { archive: true });
   if (!b.profile) notFound();
@@ -81,6 +81,16 @@ export default async function TraderCard({ params, searchParams }: { params: { i
           <p className="fine" style={{ marginTop: 10 }}>Выбывший счёт отправляйте в архив: он уйдёт из «Группы», а его результаты останутся в прошлых днях «Сводки». Удаление — только для ошибочно подключённых счетов: удалённый счёт пропадает вместе с историей. Если трейдер снова подключит его через cTrader, он появится как новый и будет ждать подтверждения баланса.</p>
         </section>)}
       <TraderView b={b} mode="admin" />
+      <section className="panel"><div className="ph"><h2>Контакты</h2>{b.profile.tg_chat_id ? <span className="pill l-green"><span className="dot" />Бот подключён</span> : <span className="pill l-none"><span className="dot" />Бот не подключён</span>}</div>
+        {searchParams.tg === "saved" && <div className="w l-green notice" style={{ marginBottom: 10 }}>Ник Telegram сохранён.</div>}
+        {searchParams.tg === "bad" && <div className="w l-red notice" style={{ marginBottom: 10 }}>Не похоже на ник Telegram: нужен вид @username.</div>}
+        {searchParams.tg === "migrate" && <div className="w l-red notice" style={{ marginBottom: 10 }}>Сначала выполните в Supabase SQL из файла supabase/migrations/018_telegram.sql.</div>}
+        <div style={{ display: "flex", gap: 18, flexWrap: "wrap", alignItems: "flex-end" }}>
+          <div><span className="fine">Email</span><div><b>{b.profile.email}</b></div></div>
+          <div><span className="fine">Telegram</span><div>{b.profile.telegram ? <a className="tglink" href={`https://t.me/${String(b.profile.telegram).replace(/^@/, "")}`} target="_blank" rel="noreferrer"><b>{b.profile.telegram}</b></a> : <span className="fine">не указан</span>}</div></div>
+          <form action={saveTelegram} className="tgform" style={{ marginTop: 0 }}><input type="hidden" name="user" value={params.id} /><input type="hidden" name="back" value={`/admin/trader/${params.id}`} /><input name="telegram" placeholder="@username" defaultValue={b.profile.telegram || ""} aria-label="Ник Telegram" autoCapitalize="off" spellCheck={false} /><button className="btn ghost" type="submit">{b.profile.telegram ? "Изменить" : "Сохранить"}</button></form>
+        </div>
+      </section>
       <section className="panel"><div className="ph"><h2>Участие в челлендже</h2>{lf ? <span className="pill l-failed"><span className="dot" />Вышел {fmtDay(lf)}</span> : <span className="pill l-green"><span className="dot" />Участвует</span>}</div>
         {canLeave && (lf
           ? <form action={clearLeft} style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 14 }}>

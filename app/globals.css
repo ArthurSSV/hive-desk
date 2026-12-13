@@ -528,3 +528,19 @@ th[aria-sort]{color:var(--gold)}
 .leftform .opt b{display:block;font-size:14px}
 .leftbanner{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
 @media print{.leftlist{display:none}}
+
+/* Telegram */
+.tgneed{border-color:var(--gold)}
+.tgrow{display:grid;gap:12px}
+.tgform{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:8px}
+.tgform input{font:inherit;font-size:16px;background:var(--sunk);color:var(--fg);border:1px solid var(--line2);border-radius:7px;padding:9px 11px;min-width:0}
+.tgnick summary{cursor:pointer;list-style:none;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.tgnick summary::-webkit-details-marker{display:none}
+.tgedit{text-decoration:underline}
+.tgbot{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.tgcfg{display:grid;gap:10px}
+.tgcfg .chk{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px}
+.tgcfg .chk input[type=checkbox]{width:18px;height:18px;accent-color:var(--gold)}
+.tgcfg .chk input[type=number]{width:58px;font:inherit;background:var(--sunk);color:var(--fg);border:1px solid var(--line2);border-radius:6px;padding:4px 6px}
+.tglink{color:var(--gold);text-decoration:none}
+@media print{.tgpanel{display:none}}

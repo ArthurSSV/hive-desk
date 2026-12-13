@@ -43,6 +43,7 @@
 ### 5. Telegram (необязательно)
 1. @BotFather → `/newbot` → токен в `TELEGRAM_BOT_TOKEN`.
 2. Напишите боту любое сообщение, откройте `https://api.telegram.org/bot<токен>/getUpdates` и возьмите `chat.id` → `TELEGRAM_CHAT_ID`.
+3. Личные уведомления (миграция 018): тот же `TELEGRAM_BOT_TOKEN` добавить в Render → Environment, затем «Правила» → «Telegram-бот» → «Подключить бота» (ставит вебхук `/api/telegram`). Трейдеры подключаются кнопкой «Подключить Telegram» в кабинете.
 
 ### 6. Проверка
 1. Зарегистрируйтесь своим email — откроется панель админа.
