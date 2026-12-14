@@ -11,7 +11,7 @@ services:
     # Облегчённая сборка Next (standalone): статику кладём рядом с server.js
     buildCommand: npm ci --no-audit --no-fund && npm run build && cp -r .next/static .next/standalone/.next/static && (cp -r public .next/standalone/public 2>/dev/null || true)
     startCommand: node .next/standalone/server.js
-    healthCheckPath: /login
+    healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
         value: "22"

@@ -61,7 +61,7 @@ export class CTraderConnection {
       const t = setTimeout(() => reject(new Error(`cTrader: нет соединения с ${host}`)), 15000);
       this.ws.onopen = () => { clearTimeout(t); resolve(); };
       this.ws.onerror = () => { clearTimeout(t); reject(new Error(`cTrader: ошибка соединения с ${host}`)); };
-    });
+    }).catch(e => { try { this.ws.close(); } catch {} throw e; }); // не оставляем висящее соединение
     this.ws.onmessage = ev => {
       let m: Msg;
       try { m = JSON.parse(typeof ev.data === "string" ? ev.data : new TextDecoder().decode(ev.data as ArrayBuffer)); } catch { return; }

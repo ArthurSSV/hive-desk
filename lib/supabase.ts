@@ -1,5 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { supabaseUrl, anonKey, serviceKey } from "./env";
@@ -21,8 +21,9 @@ export function userClient() {
 }
 
 /** Серверный клиент с service role: только для API-роутов и воркера. */
-export function serviceClient() {
-  return createClient(URL(), serviceKey(), { auth: { persistSession: false } });
+let svc: SupabaseClient | null = null;
+export function serviceClient(): SupabaseClient {
+  return (svc ??= createClient(URL(), serviceKey(), { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }));
 }
 
 export type Profile = { id: string; name: string; email: string; role: "trader" | "admin"; wallet: string | null; created_at: string; is_trader?: boolean;
