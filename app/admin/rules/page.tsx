@@ -39,6 +39,26 @@ export default async function RulesPage({ searchParams }: { searchParams: { save
   return (
     <>
       <div className="head"><div><h1>Правила и пороги</h1><p className="sub">Зоны светофора применяются сразу после сохранения. Параметры челленджа пересчитаются при следующей синхронизации (до 15 минут).</p></div></div>
+      <section className="panel" id="ny">
+        <div className="ph"><h2>Новогоднее оформление</h2>{R.ny?.on ? <span className="pill l-green"><span className="dot" />Включено</span> : <span className="pill l-none"><span className="dot" />Выключено</span>}</div>
+        <form action={saveRules} className="tgcfg">
+          <input type="hidden" name="nyForm" value="1" />
+          <label className="chk"><input type="checkbox" name="ny_on" defaultChecked={R.ny?.on} /><span><b>Включено</b> — одна галочка выключает всё сразу</span></label>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+            <label className="field" htmlFor="ny-from" style={{ minWidth: 150 }}>С<input id="ny-from" name="ny_from" type="date" defaultValue={R.ny?.from} /></label>
+            <label className="field" htmlFor="ny-to" style={{ minWidth: 150 }}>По (включительно)<input id="ny-to" name="ny_to" type="date" defaultValue={R.ny?.to} /></label>
+          </div>
+          <div className="nyitems">
+            <label className="chk"><input type="checkbox" name="ny_snow" defaultChecked={R.ny?.snow} /><span>Снег</span></label>
+            <label className="chk"><input type="checkbox" name="ny_garland" defaultChecked={R.ny?.garland} /><span>Гирлянда под шапкой</span></label>
+            <label className="chk"><input type="checkbox" name="ny_hat" defaultChecked={R.ny?.hat} /><span>Колпак на логотипе</span></label>
+            <label className="chk"><input type="checkbox" name="ny_banner" defaultChecked={R.ny?.banner} /><span>Поздравление с отсчётом</span></label>
+            <label className="chk"><input type="checkbox" name="ny_glow" defaultChecked={R.ny?.glow} /><span>Золотое свечение</span></label>
+            <label className="chk"><input type="checkbox" name="ny_music" defaultChecked={R.ny?.music} /><span>Музыка по кнопке «We Wish You a Merry Christmas»</span></label>
+          </div>
+          <div><button className="btn" type="submit">Сохранить</button> <span className="fine">После даты «По» всё выключится само. Снег и музыку каждый может выключить у себя в шапке. В PDF и картинки оформление не попадает.</span></div>
+        </form>
+      </section>
       <section className="panel" id="tg">
         <div className="ph"><h2>Telegram-бот</h2>{R.tg?.bot && tgReady() ? <span className="pill l-green"><span className="dot" />@{R.tg.bot}</span> : <span className="pill l-none"><span className="dot" />Не подключён</span>}</div>
         {searchParams.tg && TGN[searchParams.tg] && <div className={`w ${TGN[searchParams.tg][0]} notice`} style={{ marginBottom: 10 }}>{TGN[searchParams.tg][1]}</div>}

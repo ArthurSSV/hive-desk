@@ -647,3 +647,29 @@ nav.tabs a[aria-current=page]{color:var(--gold)}
   table.dcards td[data-l="Закрыта"]{grid-column:2 / span 1}
 }
 @media (max-width:900px){header.top .fxwrap{order:4}}
+
+/* Новогоднее оформление */
+.brand svg{overflow:visible}
+.nyhat{transform-origin:12px 2.5px;animation:nysway 4s ease-in-out infinite}
+@keyframes nysway{50%{transform:rotate(-6deg)}}
+.nysnow{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:60}
+.nyglow{position:fixed;inset:0;pointer-events:none;z-index:-1;background:radial-gradient(1200px 380px at 50% -60px,rgba(232,165,58,.2),transparent 70%),radial-gradient(500px 300px at 8% 10%,rgba(232,181,74,.07),transparent 70%)}
+.nygarland{position:absolute;left:0;right:0;bottom:-11px;height:26px;pointer-events:none;z-index:1}
+.nygarland svg{width:100%;height:100%;display:block}
+.nybulb{animation:nytw 2.4s ease-in-out infinite}
+@keyframes nytw{0%,100%{opacity:1}50%{opacity:.35}}
+.nybtn{width:36px;height:36px;border-radius:9px;border:1px solid var(--line2);background:none;color:var(--fg);display:inline-grid;place-items:center;cursor:pointer;font-size:16px;padding:0}
+.nybtn[aria-pressed=false]{opacity:.5}
+.nysnd .nybtn[aria-pressed=true]{color:var(--gold);opacity:1}
+.nybtn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.nysnd{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);border-radius:10px;padding-right:8px}
+.nysnd .nybtn{border:0}
+.nysnd input{width:64px;accent-color:var(--gold)}
+@media (max-width:520px){.nysnd input{display:none}.nysnd{padding-right:0}}
+.nybanner{display:flex;gap:16px;align-items:center;flex-wrap:wrap;border:1px solid var(--line2);border-radius:14px;padding:14px 18px;margin:0 0 16px;background:linear-gradient(100deg,rgba(232,181,74,.14),transparent 60%),var(--surface)}
+.nybanner b{display:block;font-size:clamp(18px,2.6vw,22px);line-height:1.2}
+.nybanner span{color:var(--muted);font-size:13px}
+.nycnt{margin-left:auto;font-family:var(--f-mono,"JetBrains Mono",monospace);font-weight:700;color:var(--gold);font-size:clamp(18px,2.6vw,24px);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.nyhat,.nybulb{animation:none}}
+@media print{.nysnow,.nyglow,.nygarland,.nybanner,.nysnd,.nybtn,.nyhat{display:none!important}}
+.nyitems{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px 16px}

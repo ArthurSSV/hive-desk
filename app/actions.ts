@@ -100,6 +100,13 @@ export async function saveRules(fd: FormData) {
   if (next.zoneRed > next.zoneYellow) [next.zoneRed, next.zoneYellow] = [next.zoneYellow, next.zoneRed];
   revalidatePath("/admin"); revalidatePath("/dashboard");
   const tz = String(fd.get("tz") || "").trim(); if (tz) { try { new Intl.DateTimeFormat("en", { timeZone: tz }); next.tz = tz; } catch {} }
+  // Новогоднее оформление
+  if (fd.has("nyForm")) {
+    const ny: any = { ...(cur.ny || {}) };
+    for (const k of ["on", "snow", "garland", "hat", "banner", "glow", "music"]) ny[k] = fd.get("ny_" + k) === "on";
+    for (const k of ["from", "to"]) { const v = String(fd.get("ny_" + k) || ""); if (/^\d{4}-\d{2}-\d{2}$/.test(v)) ny[k] = v; }
+    next.ny = ny;
+  }
   // Telegram-бот: что присылать и в какой час (по часовому поясу торгового дня)
   if (fd.has("tgForm")) {
     const tg: any = { ...(cur.tg || {}) };
