@@ -6,6 +6,7 @@ import { buildPositions, chartWindow, minEquityByDay, type RawDeal } from "./equ
 import { normalizeRules, PHASE_LABEL, type Rules } from "./rules";
 import { sendTelegram, tgSendTo, appUrl } from "./telegram";
 import { tgTick } from "./tgnotify";
+import { fetchAll } from "./fetchAll";
 
 type Account = {
   id: number; user_id: string; ctid_trader_account_id: number; is_live: boolean; phase: number;
@@ -122,7 +123,7 @@ async function pullDeals(sb: SupabaseClient, acc: Account, full = true, tz = "UT
     // Если начальный баланс не задан — восстанавливаем его по текущему балансу и сумме всех сделок
     let initial = acc.initial_balance;
     if (initial == null) {
-      const { data: all } = await sb.from("deals").select("net_profit").eq("account_id", acc.id);
+      const all = await fetchAll<any>(() => sb.from("deals").select("net_profit,deal_id").eq("account_id", acc.id).order("deal_id"));
       const sum = (all || []).reduce((a, d) => a + Number(d.net_profit), 0);
       initial = Math.round((balance - sum) * 100) / 100;
     }
@@ -141,9 +142,10 @@ const typeOf = (t: any) => (typeof t === "string" ? t : ({ 1: "MARKET", 2: "LIMI
 /** Стоп, тейк и выходы позиций: из истории ордеров и из открытых позиций. */
 async function pullMeta(sb: SupabaseClient, c: CTraderConnection, acc: Account, fromMs: number) {
   // Колонки exits/raw появляются после миграции 013 — без неё работаем как раньше
-  let { data: have, error } = await sb.from("position_meta").select("position_id,sl,tp,sl_source,close_reason,exits").eq("account_id", acc.id);
+  const metaQ = (cols: string) => fetchAll<any>(() => sb.from("position_meta").select(cols).eq("account_id", acc.id).order("position_id")).then(data => ({ data, error: null as any }), error => ({ data: null as any, error }));
+  let { data: have, error } = await metaQ("position_id,sl,tp,sl_source,close_reason,exits");
   const v13 = !error;
-  if (error) ({ data: have, error } = await sb.from("position_meta").select("position_id,sl,tp,sl_source,close_reason").eq("account_id", acc.id) as any);
+  if (error) ({ data: have, error } = await metaQ("position_id,sl,tp,sl_source,close_reason"));
   if (error) return; // миграция 012 ещё не выполнена
   const { count } = await sb.from("deals").select("deal_id", { count: "exact", head: true }).eq("account_id", acc.id);
   // Всю историю счёта берём в первый раз и один раз после миграции 013, дальше — только свежие ордера
@@ -214,9 +216,10 @@ const DEAL_COLS = "position_id,symbol_id,symbol,side,volume,exec_ts,is_close,pri
 
 /** Догружает свечи для новых и ещё открытых позиций (для графика и эквити). */
 async function pullBars(sb: SupabaseClient, c: CTraderConnection, acc: Account) {
-  const { data: deals } = await sb.from("deals").select(DEAL_COLS).eq("account_id", acc.id).order("exec_ts");
+  // все сделки счёта страницами: одним запросом Supabase отдаёт не больше 1000 строк
+  const deals = await fetchAll<any>(() => sb.from("deals").select(DEAL_COLS + ",deal_id").eq("account_id", acc.id).order("exec_ts").order("deal_id"));
   const positions = buildPositions((deals || []) as RawDeal[]);
-  const { data: have } = await sb.from("position_bars").select("position_id,closed,updated_at").eq("account_id", acc.id);
+  const have = await fetchAll<any>(() => sb.from("position_bars").select("position_id,closed,updated_at").eq("account_id", acc.id).order("position_id"));
   const saved = new Map((have || []).map(h => [Number(h.position_id), h]));
   const sym = new Map((deals || []).map((d: any) => [Number(d.position_id), d.symbol]));
   let redo = 0;
@@ -241,19 +244,23 @@ async function pullBars(sb: SupabaseClient, c: CTraderConnection, acc: Account) 
 /** recent = true: свечи грузим только для позиций последних дней, минимум эквити прошлых дней берём из уже посчитанного
  *  (свечи — самая тяжёлая часть, при полном пересчёте каждый раз читалась вся история). */
 export async function recompute(sb: SupabaseClient, acc: Account, rules: Rules, initial: number, recent = false) {
-  const { data: deals } = await sb.from("deals").select(DEAL_COLS).eq("account_id", acc.id).order("exec_ts");
+  // все сделки счёта страницами: одним запросом Supabase отдаёт не больше 1000 строк
+  const deals = await fetchAll<any>(() => sb.from("deals").select(DEAL_COLS + ",deal_id").eq("account_id", acc.id).order("exec_ts").order("deal_id"));
   const { data: journal } = await sb.from("journal").select("*").eq("user_id", acc.user_id);
   const positions = buildPositions((deals || []) as RawDeal[]);
   const cutoffMs = Date.now() - 4 * 86400_000;
-  let prevMin = new Map<string, number>(), barsQ = sb.from("position_bars").select("position_id,bars").eq("account_id", acc.id);
+  let prevMin = new Map<string, number>(), barIds: number[] | null = null;
   if (recent) {
     const { data: prev } = await sb.from("daily_stats").select("day,min_equity").eq("account_id", acc.id);
     prevMin = new Map((prev || []).filter((r: any) => r.min_equity != null).map((r: any) => [r.day, Number(r.min_equity)]));
     const ids = positions.filter(p => p.closeMs == null || p.closeMs >= cutoffMs - 86400_000).map(p => p.id);
     // Если прошлых расчётов нет — считаем всё
-    if (prevMin.size) barsQ = barsQ.in("position_id", ids.length ? ids : [-1]);
+    if (prevMin.size) barIds = ids.length ? ids : [-1];
   }
-  const { data: pb } = await barsQ;
+  // свечи тяжёлые — страницами поменьше; без ограничения в 1000 позиций
+  const pb: any[] = [];
+  if (barIds) for (let i = 0; i < barIds.length; i += 300) pb.push(...await fetchAll<any>(() => sb.from("position_bars").select("position_id,bars").eq("account_id", acc.id).in("position_id", barIds!.slice(i, i + 300)).order("position_id"), 300));
+  else pb.push(...await fetchAll<any>(() => sb.from("position_bars").select("position_id,bars").eq("account_id", acc.id).order("position_id"), 300));
   const today = dayKey(new Date(), rules.tz), cutoffDay = dayKey(new Date(cutoffMs), rules.tz);
   const minEquity = minEquityByDay({
     initial, deals: (deals || []) as RawDeal[], positions,
