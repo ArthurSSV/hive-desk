@@ -673,3 +673,17 @@ nav.tabs a[aria-current=page]{color:var(--gold)}
 @media (prefers-reduced-motion:reduce){.nyhat,.nybulb{animation:none}}
 @media print{.nysnow,.nyglow,.nygarland,.nybanner,.nysnd,.nybtn,.nyhat{display:none!important}}
 .nyitems{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px 16px}
+
+/* Скачать сделки */
+.xport{position:relative}
+.xport>.btn{display:inline-flex;gap:7px;align-items:center;white-space:nowrap}
+.xpop{position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:min(300px,86vw);display:grid;gap:10px;padding:14px;border:1px solid var(--line2);border-radius:12px;background:var(--surface);box-shadow:0 12px 30px rgba(0,0,0,.35)}
+.xpop .btn{text-align:center;justify-content:center}
+.xpop .fine{margin:0}
+.xseg{display:flex;border:1px solid var(--line2);border-radius:9px;overflow:hidden}
+.xseg button{flex:1;font:inherit;font-size:13px;font-weight:600;background:none;border:0;color:var(--muted);padding:7px 6px;cursor:pointer;min-height:36px}
+.xseg button[aria-pressed=true]{background:var(--gold);color:var(--ink,#130E04)}
+.xdates{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.xdates input{min-width:0}
+@media (max-width:700px){.xpop{left:0;right:auto}}
+@media print{.xport{display:none}}

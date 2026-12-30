@@ -1,4 +1,5 @@
 "use client";
+import ExportDeals from "./ExportDeals";
 import { useEffect, useMemo, useRef, useState } from "react";
 import TradeChart, { type Bars } from "./TradeChart";
 import { barsInWindow } from "@/lib/equity";
@@ -76,7 +77,7 @@ export default function DealsHistory({ deals, login, initial, accountId, tz, day
   return (
     <section className="panel">
       <div className="ph"><h2>История сделок</h2>
-        <div className="tools"><input id="dq" type="search" placeholder="Позиция, сделка или символ" value={q} onChange={e => { setQ(e.target.value); setPage(0); }} aria-label="Поиск сделки" /></div></div>
+        <div className="tools"><ExportDeals accountId={accountId} /><input id="dq" type="search" placeholder="Позиция, сделка или символ" value={q} onChange={e => { setQ(e.target.value); setPage(0); }} aria-label="Поиск сделки" /></div></div>
       {day && (
         <div className="dayfilter">Сделки за <b className="mono">{day.slice(8)}.{day.slice(5, 7)}</b> · {rows.length} сд. · итог дня <b className={`mono ${daySum >= 0 ? "pos" : "neg"}`}>{daySum < 0 ? "-" : "+"}${Math.abs(daySum).toFixed(2)}</b>
           <button type="button" className="linkbtn" onClick={() => { setDay(null); setPage(0); }}>Показать все</button></div>)}
